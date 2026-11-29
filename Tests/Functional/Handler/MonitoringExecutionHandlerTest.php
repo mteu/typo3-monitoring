@@ -249,9 +249,12 @@ final class MonitoringExecutionHandlerTest extends MonitoringFunctionalTestCase
 
         self::assertArrayHasKey('throwing-provider', $results);
         self::assertSame(Status::Unhealthy, $results['throwing-provider']->getStatus());
-        self::assertStringContainsString(
+        $reason = (string)$results['throwing-provider']->getReason();
+        self::assertStringContainsString(\RuntimeException::class, $reason);
+        self::assertStringNotContainsString(
             'Provider exploded during execution',
-            (string)$results['throwing-provider']->getReason(),
+            $reason,
+            'Exception messages may carry secrets and must stay out of reasons, which reach emails',
         );
 
         // A misbehaving provider must not prevent the healthy one from reporting.

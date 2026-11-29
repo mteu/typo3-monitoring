@@ -280,13 +280,14 @@ final readonly class SchedulerProvider implements MonitoringProvider
     {
         $this->logger->error('Scheduler monitoring query failed.', [
             'check' => $name,
+            'exceptionClass' => $exception::class,
             'exception' => $exception->getMessage(),
         ]);
 
         return new MonitoringResult(
             $name,
             Status::Unhealthy,
-            $this->translate('provider.scheduler.queryFailure', $exception->getMessage()),
+            $this->translate('provider.scheduler.queryFailure', $exception::class),
         );
     }
 

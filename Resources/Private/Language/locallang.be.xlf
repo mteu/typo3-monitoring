@@ -370,7 +370,7 @@
                 <source>%d tasks are overdue by more than %d seconds%s</source>
             </trans-unit>
             <trans-unit id="provider.scheduler.queryFailure">
-                <source>Could not query scheduler tasks: %s</source>
+                <source>Could not query scheduler tasks (%s). See the TYPO3 log for details.</source>
             </trans-unit>
             <trans-unit id="provider.scheduler.unhealthy">
                 <source>One or more scheduler health checks failed. See sub-results for details.</source>

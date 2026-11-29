@@ -67,13 +67,16 @@ final readonly class MonitoringExecutionHandler
             } catch (\Throwable $e) {
                 $this->logger->error('Monitoring provider threw during execution', [
                     'provider' => $name,
+                    'exceptionClass' => $e::class,
                     'exception' => $e->getMessage(),
                 ]);
 
+                // Reasons reach the backend module and report emails. Exception messages often carry hosts,
+                // credentials or SQL, so they stay in the log.
                 $results[$name] = new MonitoringResult(
                     $name,
                     Status::Unhealthy,
-                    sprintf('Provider threw during execution: %s', $e->getMessage()),
+                    sprintf('Provider threw %s during execution. See the TYPO3 log for details.', $e::class),
                 );
             }
         }
