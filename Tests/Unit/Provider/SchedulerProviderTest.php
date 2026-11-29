@@ -23,10 +23,13 @@ use mteu\Monitoring\Provider\Scheduler\SchedulerTask;
 use mteu\Monitoring\Result\MonitoringResult;
 use mteu\Monitoring\Result\Status;
 use mteu\Monitoring\Tests\Unit\Fixtures\Language\XliffLanguageServiceFactoryTrait;
+use mteu\Monitoring\Tests\Unit\Fixtures\Log\CollectingLogger;
 use mteu\Monitoring\Tests\Unit\Fixtures\Scheduler\SchedulerHeartbeatStub;
 use mteu\Monitoring\Tests\Unit\Fixtures\Scheduler\SchedulerTaskRepositoryStub;
 use PHPUnit\Framework;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Log\LoggerInterface;
+use Psr\Log\LogLevel;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\MockClock;
 use TYPO3\CMS\Backend\Routing\Exception\RouteNotFoundException;
@@ -155,6 +158,26 @@ final class SchedulerProviderTest extends Framework\TestCase
         );
 
         self::assertFalse($result->isHealthy());
+    }
+
+    #[Test]
+    public function failedQueryIsLoggedWithCheckNameExceptionClassAndMessage(): void
+    {
+        $logger = new CollectingLogger();
+
+        $this->createProvider(throwOnHasRunningTask: true, logger: $logger)->execute();
+
+        $errors = $logger->recordsWithLevel(LogLevel::ERROR);
+        self::assertCount(1, $errors);
+        self::assertSame('Scheduler monitoring query failed.', $errors[0]['message']);
+        self::assertSame(
+            [
+                'check' => 'Scheduler',
+                'exceptionClass' => \RuntimeException::class,
+                'exception' => 'Running-task query failed',
+            ],
+            $errors[0]['context'],
+        );
     }
 
     #[Test]
@@ -447,6 +470,7 @@ final class SchedulerProviderTest extends Framework\TestCase
         ?string $taskLinkBaseUri = null,
         bool $hasRunningTask = false,
         bool $throwOnHasRunningTask = false,
+        LoggerInterface $logger = new NullLogger(),
     ): SchedulerProvider {
         return new SchedulerProvider(
             $configuration ?? new SchedulerProviderConfiguration(),
@@ -460,7 +484,7 @@ final class SchedulerProviderTest extends Framework\TestCase
             ),
             new SchedulerHeartbeatStub($lastRunEnd),
             new MockClock((new \DateTimeImmutable())->setTimestamp(self::NOW)),
-            new NullLogger(),
+            $logger,
             self::createStub(Router::class),
             $this->createUriBuilder($taskLinkBaseUri),
             $this->createEnglishLanguageServiceFactory(),
