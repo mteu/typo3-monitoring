@@ -25,10 +25,12 @@ use mteu\Monitoring\Reporter\ReportThreshold;
 use mteu\Monitoring\Result\MonitoringResult;
 use mteu\Monitoring\Result\Status;
 use mteu\Monitoring\Tests\Unit\Fixtures\Language\XliffLanguageServiceFactoryTrait;
+use mteu\Monitoring\Tests\Unit\Fixtures\Log\CollectingLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use Psr\Log\LogLevel;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
@@ -424,6 +426,74 @@ final class EmailReporterTest extends TestCase
         self::assertTrue($reporter->report($this->unhealthyContext()));
         self::assertInstanceOf(Email::class, $message);
         self::assertSame([], $message->getFrom());
+    }
+
+    #[Test]
+    public function reportSkipsRecipientWithControlCharactersAndSendsToValidOnes(): void
+    {
+        $logger = new CollectingLogger();
+        $message = null;
+        $mailer = self::createStub(MailerInterface::class);
+        $mailer
+            ->method('send')
+            ->willReturnCallback(static function (RawMessage $sent) use (&$message): void {
+                $message = $sent;
+            });
+
+        $reporter = new EmailReporter(
+            new EmailReporterConfiguration(
+                enabled: true,
+                recipients: "ops@example.com, x@example.com\r\nBcc: victim@example.com",
+            ),
+            $mailer,
+            $logger,
+            $this->createEnglishLanguageServiceFactory(),
+        );
+
+        self::assertTrue($reporter->report($this->unhealthyContext()));
+        self::assertInstanceOf(Email::class, $message);
+        self::assertSame(
+            ['ops@example.com'],
+            array_map(static fn(Address $address) => $address->getAddress(), $message->getTo()),
+        );
+        self::assertSame([], $message->getBcc());
+
+        $warnings = $logger->recordsWithLevel(LogLevel::WARNING);
+        self::assertCount(1, $warnings);
+        self::assertSame('EmailReporter skipping invalid recipient address', $warnings[0]['message']);
+    }
+
+    #[Test]
+    public function reportIgnoresSenderWithControlCharactersAndStillSends(): void
+    {
+        $logger = new CollectingLogger();
+        $message = null;
+        $mailer = self::createStub(MailerInterface::class);
+        $mailer
+            ->method('send')
+            ->willReturnCallback(static function (RawMessage $sent) use (&$message): void {
+                $message = $sent;
+            });
+
+        $reporter = new EmailReporter(
+            new EmailReporterConfiguration(
+                enabled: true,
+                recipients: 'ops@example.com',
+                senderAddress: "monitoring@example.com\r\nBcc: victim@example.com",
+            ),
+            $mailer,
+            $logger,
+            $this->createEnglishLanguageServiceFactory(),
+        );
+
+        self::assertTrue($reporter->report($this->unhealthyContext()));
+        self::assertInstanceOf(Email::class, $message);
+        self::assertSame([], $message->getFrom());
+        self::assertSame([], $message->getBcc());
+
+        $warnings = $logger->recordsWithLevel(LogLevel::WARNING);
+        self::assertCount(1, $warnings);
+        self::assertSame('EmailReporter ignoring invalid sender address', $warnings[0]['message']);
     }
 
     private function unhealthyContext(): ReportContext
