@@ -480,8 +480,8 @@
                 <target>%d Aufgaben sind seit mehr als %d Sekunden überfällig%s</target>
             </trans-unit>
             <trans-unit id="provider.scheduler.queryFailure">
-                <source>Could not query scheduler tasks: %s</source>
-                <target>Scheduler-Aufgaben konnten nicht abgefragt werden: %s</target>
+                <source>Could not query scheduler tasks (%s). See the TYPO3 log for details.</source>
+                <target>Scheduler-Aufgaben konnten nicht abgefragt werden (%s). Details stehen im TYPO3-Log.</target>
             </trans-unit>
             <trans-unit id="provider.scheduler.unhealthy">
                 <source>One or more scheduler health checks failed. See sub-results for details.</source>

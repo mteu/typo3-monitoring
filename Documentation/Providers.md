@@ -56,7 +56,8 @@ final class MyServiceProvider implements MonitoringProvider
         try {
             return new MonitoringResult($this->getName(), Status::Healthy);
         } catch (\Exception $e) {
-            return new MonitoringResult($this->getName(), Status::Unhealthy, $e->getMessage());
+            // Log the details. Never copy $e->getMessage() into the reason, see "Security notes" below.
+            return new MonitoringResult($this->getName(), Status::Unhealthy, 'My service is unreachable');
         }
     }
 }
@@ -77,6 +78,18 @@ A `degraded` result keeps the endpoint at HTTP 200 (it is not an outage) but is
 surfaced distinctly in the JSON response and the backend module. When a result
 has sub-results, its overall status is aggregated automatically as the worst of
 its own status and all sub-statuses.
+
+### Security notes
+
+Reasons are shown in the backend module and sent in report emails, which often
+go to shared mailboxes, ticket systems or chat bridges. Keep them short, plain
+text and free of secrets:
+
+- Do not copy exception messages into a reason. Database and HTTP client
+  exceptions often contain host names, user names, file paths, SQL or DSNs with
+  passwords. Log the exception and give a generic reason instead.
+- If a provider throws, the extension records it as unhealthy with the exception
+  class as the reason. The message goes to the TYPO3 log only.
 
 ## Enablement and activation
 
@@ -201,7 +214,7 @@ final class DatabaseConnectionProvider implements MonitoringProvider
             return new MonitoringResult(
                 name: $this->getName(),
                 status: Status::Unhealthy,
-                reason: 'Database connection failed: ' . $e->getMessage()
+                reason: 'Database connection failed. See the TYPO3 log for details.'
             );
         }
     }

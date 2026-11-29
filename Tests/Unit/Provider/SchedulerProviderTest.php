@@ -147,7 +147,12 @@ final class SchedulerProviderTest extends Framework\TestCase
         $heartbeat = $result->getSubResults()[0];
         self::assertSame('Scheduler', $heartbeat->getName());
         self::assertSame(Status::Unhealthy, $heartbeat->getStatus());
-        self::assertStringContainsString('Running-task query failed', (string)$heartbeat->getReason());
+        self::assertStringContainsString(\RuntimeException::class, (string)$heartbeat->getReason());
+        self::assertStringNotContainsString(
+            'Running-task query failed',
+            (string)$heartbeat->getReason(),
+            'Exception messages may carry secrets and must stay out of reasons, which reach emails',
+        );
 
         self::assertFalse($result->isHealthy());
     }
