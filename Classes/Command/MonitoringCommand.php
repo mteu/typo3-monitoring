@@ -23,6 +23,7 @@ use mteu\Monitoring\Provider\MonitoringProvider;
 use mteu\Monitoring\Result\Status;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -100,11 +101,26 @@ final class MonitoringCommand extends Command
 
     private function decorateName(Status $status, string $name): string
     {
+        $name = OutputFormatter::escape($this->stripControlCharacters($name));
+
         return match ($status) {
             Status::Healthy => '<info>' . $name . '</info>',
             Status::Degraded => '<comment>' . $name . '</comment>',
             Status::Unhealthy => '<error>' . $name . '</error>',
         };
+    }
+
+    /**
+     * Provider names come from third-party code. Control characters could inject terminal escape sequences or
+     * overwrite the visible line in CI logs.
+     */
+    private function stripControlCharacters(string $name): string
+    {
+        $withoutC0 = preg_replace('/[\x00-\x1F\x7F]/', '', $name) ?? '';
+
+        return preg_replace('/[\x{80}-\x{9F}]/u', '', $withoutC0)
+            ?? preg_replace('/[\x80-\x9F]/', '', $withoutC0)
+            ?? '';
     }
 
     private function overallLabel(Status $status): string
