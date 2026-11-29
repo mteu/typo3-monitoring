@@ -61,6 +61,8 @@ use TYPO3\CMS\Core\Http\Uri;
 #[Framework\Attributes\CoversClass(MonitoringMiddleware::class)]
 final class MonitoringMiddlewareTest extends Framework\TestCase
 {
+    public const string THROWING_AUTHORIZER_SECRET = 'presented-token-1f3a9c';
+
     private ExtensionConfiguration&MockObject $extensionConfiguration;
     private ResponseFactoryInterface $responseFactory;
     private LoggerInterface&MockObject $logger;
@@ -820,6 +822,120 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
         );
 
         self::assertSame(200, $response->getStatusCode());
+    }
+
+    #[Test]
+    #[AllowMockObjectsWithoutExpectations]
+    public function authorizerThrowingFromIsAuthorizedCountsAsDenialAndLaterAuthorizerStillGrantsAccess(): void
+    {
+        $this->configuration = $this->createConfigurationFromData([
+            'api' => ['endpoint' => '/monitor/health'],
+            'authorizer' => ['mteu\\Monitoring\\Authorization\\TokenAuthorizer' => ['enabled' => '1', 'secret' => 'test-secret', 'priority' => '10', 'authHeaderName' => 'X-Auth']],
+        ]);
+        $logger = new CollectingLogger();
+
+        $middleware = new MonitoringMiddleware(
+            [$this->createHealthyProvider()],
+            [$this->createThrowingAuthorizer(throwFromIsActive: false), $this->createAuthorizedAuthorizer()],
+            $this->configuration,
+            $this->responseFactory,
+            $logger,
+            $this->createExecutionHandler(),
+        );
+
+        $response = $middleware->process($this->createRequestMock('/monitor/health'), $this->handler);
+
+        self::assertSame(200, $response->getStatusCode());
+
+        $errors = $logger->recordsWithLevel(LogLevel::ERROR);
+        self::assertCount(1, $errors);
+        self::assertSame(\RuntimeException::class, $errors[0]['context']['exception']);
+        self::assertStringNotContainsString(
+            self::THROWING_AUTHORIZER_SECRET,
+            json_encode($errors[0], JSON_THROW_ON_ERROR),
+            'The exception message may carry request data and must not be logged',
+        );
+    }
+
+    #[Test]
+    #[AllowMockObjectsWithoutExpectations]
+    public function authorizerThrowingFromIsActiveCountsAsDenialAndLaterAuthorizerStillGrantsAccess(): void
+    {
+        $this->configuration = $this->createConfigurationFromData([
+            'api' => ['endpoint' => '/monitor/health'],
+            'authorizer' => ['mteu\\Monitoring\\Authorization\\TokenAuthorizer' => ['enabled' => '1', 'secret' => 'test-secret', 'priority' => '10', 'authHeaderName' => 'X-Auth']],
+        ]);
+        $logger = new CollectingLogger();
+
+        $middleware = new MonitoringMiddleware(
+            [$this->createHealthyProvider()],
+            [$this->createThrowingAuthorizer(throwFromIsActive: true), $this->createAuthorizedAuthorizer()],
+            $this->configuration,
+            $this->responseFactory,
+            $logger,
+            $this->createExecutionHandler(),
+        );
+
+        $response = $middleware->process($this->createRequestMock('/monitor/health'), $this->handler);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertCount(1, $logger->recordsWithLevel(LogLevel::ERROR));
+    }
+
+    #[Test]
+    #[AllowMockObjectsWithoutExpectations]
+    public function throwingAuthorizerAloneYieldsUnauthorized(): void
+    {
+        $this->configuration = $this->createConfigurationFromData([
+            'api' => ['endpoint' => '/monitor/health'],
+            'authorizer' => ['mteu\\Monitoring\\Authorization\\TokenAuthorizer' => ['enabled' => '1', 'secret' => 'test-secret', 'priority' => '10', 'authHeaderName' => 'X-Auth']],
+        ]);
+
+        $middleware = new MonitoringMiddleware(
+            [$this->createHealthyProvider()],
+            [$this->createThrowingAuthorizer(throwFromIsActive: false)],
+            $this->configuration,
+            $this->responseFactory,
+            new CollectingLogger(),
+            $this->createExecutionHandler(),
+        );
+
+        $this->handler->expects(self::never())->method('handle');
+
+        $response = $middleware->process($this->createRequestMock('/monitor/health'), $this->handler);
+
+        self::assertSame(401, $response->getStatusCode());
+    }
+
+    private function createThrowingAuthorizer(bool $throwFromIsActive): Authorizer
+    {
+        return new readonly class ($throwFromIsActive) implements Authorizer {
+            public function __construct(private bool $throwFromIsActive) {}
+
+            public function isActive(): bool
+            {
+                if ($this->throwFromIsActive) {
+                    throw new \RuntimeException(MonitoringMiddlewareTest::THROWING_AUTHORIZER_SECRET, 1764000001);
+                }
+
+                return true;
+            }
+
+            public function isAuthorized(ServerRequestInterface $request): bool
+            {
+                throw new \RuntimeException(MonitoringMiddlewareTest::THROWING_AUTHORIZER_SECRET, 1764000002);
+            }
+
+            public function getDescription(): string
+            {
+                return 'Throwing authorizer';
+            }
+
+            public static function getPriority(): int
+            {
+                return 100;
+            }
+        };
     }
 
     /**

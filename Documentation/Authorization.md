@@ -2,6 +2,11 @@
 
 Authorizers are evaluated in priority order. The first one that grants access allows the request.
 
+If an authorizer throws from `isActive()` or `isAuthorized()`, the middleware treats it as a denial, logs an error
+with the authorizer and exception class, and asks the next authorizer. A faulty authorizer can therefore never grant
+access, and it cannot lock out clients that a later authorizer would admit. The exception message is not logged,
+because it may contain request data. Debug your authorizer from the file and line in the log entry.
+
 Authorizers are auto-discovered via `#[AutoconfigureTag('monitoring.authorizer')]` on the `Authorizer`
 interface. Implementations just need to implement the interface.
 

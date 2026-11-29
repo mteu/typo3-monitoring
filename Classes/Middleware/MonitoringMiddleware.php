@@ -195,16 +195,34 @@ final readonly class MonitoringMiddleware implements MiddlewareInterface
     private function isAuthorized(ServerRequestInterface $request): bool
     {
         foreach ($this->authorizers as $authorizer) {
-            if (!$authorizer->isActive()) {
-                continue;
-            }
-
-            if ($authorizer->isAuthorized($request)) {
+            if ($this->grantsAccess($authorizer, $request)) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /**
+     * Authorizers are an extension point. A throwing third-party authorizer counts as a denial, so it can neither
+     * grant access nor take the endpoint down for clients that a later authorizer would admit.
+     */
+    private function grantsAccess(Authorizer $authorizer, ServerRequestInterface $request): bool
+    {
+        try {
+            return $authorizer->isActive() && $authorizer->isAuthorized($request);
+        } catch (\Throwable $exception) {
+            // The message is left out on purpose: it may echo request data such as the presented token.
+            $this->logger->error('Monitoring authorizer threw, treating it as not authorized', [
+                'authorizer' => $authorizer::class,
+                'exception' => $exception::class,
+                'code' => $exception->getCode(),
+                'file' => $exception->getFile(),
+                'line' => $exception->getLine(),
+            ]);
+
+            return false;
+        }
     }
 
     /**
