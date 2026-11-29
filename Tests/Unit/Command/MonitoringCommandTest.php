@@ -224,6 +224,26 @@ final class MonitoringCommandTest extends Framework\TestCase
      * provider runs fresh and is never reported from cache. Warm-cache and
      * {@code --no-cache} behaviour is covered by the functional command test.
      */
+    #[Test]
+    public function rendersHostileProviderNameAsLiteralTextWithoutTerminalSequences(): void
+    {
+        $hostile = $this->createProvider(
+            "Hostile</error><href=https://evil.example>clickme</>\r\nBcc: victim\x1b[2K\u{9B}31m",
+            isActive: true,
+            isHealthy: false,
+        );
+
+        $tester = new CommandTester(new MonitoringCommand([$hostile], $this->createExecutionHandler()));
+        $tester->execute([], ['decorated' => true]);
+
+        $display = $tester->getDisplay();
+        self::assertStringContainsString('Hostile</error><href=https://evil.example>clickme</>Bcc: victim[2K31m', $display);
+        self::assertStringNotContainsString("\x1b]8;", $display, 'No OSC 8 hyperlink may be emitted');
+        self::assertStringNotContainsString("\r", $display);
+        self::assertStringNotContainsString("\x1b[2K", $display);
+        self::assertStringNotContainsString("\u{9B}", $display);
+    }
+
     private function createExecutionHandler(): MonitoringExecutionHandler
     {
         return new MonitoringExecutionHandler(new MonitoringCacheManager(new CacheManager()), new NullLogger());
