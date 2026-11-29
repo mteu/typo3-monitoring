@@ -21,6 +21,7 @@ use mteu\Monitoring\Configuration\Reporter\EmailReporterConfiguration;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mime\Address;
+use Symfony\Component\Mime\Exception\InvalidArgumentException as InvalidAddressException;
 use Symfony\Component\Mime\Exception\RfcComplianceException;
 use TYPO3\CMS\Core\Localization\LanguageService;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
@@ -107,7 +108,7 @@ final readonly class EmailReporter implements Reporter
         foreach ($recipients as $recipient) {
             try {
                 $addresses[] = new Address($recipient);
-            } catch (RfcComplianceException $e) {
+            } catch (RfcComplianceException|InvalidAddressException $e) {
                 $this->logger->warning('EmailReporter skipping invalid recipient address', [
                     'recipient' => $recipient,
                     'exception' => $e->getMessage(),
@@ -131,7 +132,7 @@ final readonly class EmailReporter implements Reporter
 
         try {
             return new Address($senderAddress);
-        } catch (RfcComplianceException $e) {
+        } catch (RfcComplianceException|InvalidAddressException $e) {
             $this->logger->warning('EmailReporter ignoring invalid sender address', [
                 'sender' => $senderAddress,
                 'exception' => $e->getMessage(),
