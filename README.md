@@ -34,6 +34,7 @@ backend dashboard, with optional push notifications to external channels.
     - Optional [Push notification](Documentation/Reporters.md) to external channels (e.g. the built-in [EmailReporter](Documentation/Reporter/EmailReporter.md))
 - Built-in providers this package ships:
     - [Scheduler Provider](Documentation/Providers/Scheduler.md) (Monitors TYPO3 Scheduler tasks.)
+    - [Log Provider](Documentation/Providers/Logs.md) (Degrades the status when TYPO3 logs errors. Opt-in.)
 - Caching for expensive monitoring operations
 
 ## 🔥 Quick Start
