@@ -163,6 +163,43 @@ final class MonitoringCacheManagerTest extends TestCase
         $monitoringCacheManager->getCache();
     }
 
+    #[Test]
+    public function providerTagKeepsTheReadableFormOfANamespacedClassName(): void
+    {
+        $monitoringCacheManager = new MonitoringCacheManager(self::createStub(CacheManager::class));
+
+        self::assertSame(
+            'App_Provider_TestProvider',
+            $monitoringCacheManager->providerTag('App\\Provider\\TestProvider'),
+        );
+    }
+
+    #[Test]
+    public function providerTagHashesAClassNameThatIsNoValidCacheTag(): void
+    {
+        $anonymousClassName = (new class {})::class;
+        $monitoringCacheManager = new MonitoringCacheManager(self::createStub(CacheManager::class));
+
+        $tag = $monitoringCacheManager->providerTag($anonymousClassName);
+
+        self::assertSame('monitoring_provider_' . hash('xxh128', $anonymousClassName), $tag);
+        self::assertSame(1, preg_match(FrontendInterface::PATTERN_TAG, $tag));
+    }
+
+    #[Test]
+    public function flushProviderCacheFlushesTheTagOfTheProvider(): void
+    {
+        $frontend = $this->createMock(FrontendInterface::class);
+        $frontend->expects(self::once())->method('flushByTags')->with(['App_Provider_TestProvider']);
+
+        $cacheManager = self::createStub(CacheManager::class);
+        $cacheManager->method('getCache')->willReturn($frontend);
+
+        $monitoringCacheManager = new MonitoringCacheManager($cacheManager);
+
+        self::assertTrue($monitoringCacheManager->flushProviderCache('App\\Provider\\TestProvider'));
+    }
+
     private function createConfiguration(int $cacheDefaultLifetime): MonitoringConfiguration
     {
         return new MonitoringConfiguration(
