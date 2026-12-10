@@ -7,6 +7,16 @@ provider makes those failures visible on the endpoint.
 
 The provider is **disabled by default**. Enable it in the configuration.
 
+## When to use something else
+
+If you already send your logs to Sentry, Graylog, Loki, an ELK stack or a
+similar platform, use that platform's alerting. It is a better fit for this
+job: it sees every entry, groups them, shows the message and stack trace, and
+alerts on rates and trends.
+
+This provider is a basic signal for sites without such a log stack. It does not
+replace one.
+
 ## What a log level means in TYPO3
 
 A log level describes one event, not the state of the whole instance:
@@ -32,9 +42,25 @@ Out of the box, the core writes these entries to `sys_log`:
 - PHP errors, when `$GLOBALS['TYPO3_CONF_VARS']['SYS']['belogErrorReporting']`
   includes them.
 
-Calls to a PSR-3 logger, like `$logger->error()` in your own code or in
-extensions, go to the log **file** by default. To count them too, add the core
-`DatabaseWriter` for the lowest level you want to monitor:
+### Known gap: entries in log files and custom writers are not counted
+
+The provider does **not** read log files, and it cannot see custom writers.
+
+Calls to a PSR-3 logger, like `$logger->error()` in the core, in extensions or
+in your own code, go to the log file (`var/log/typo3_*.log`) by default. The
+same applies to syslog, stdout in containers, or Sentry and Graylog handlers.
+None of these entries reach `sys_log`, so the provider does not count them.
+
+On a default installation, this means the provider sees uncaught exceptions,
+but misses most other errors. A `healthy` result only means that no matching
+entry reached `sys_log`. It does not mean the log file is free of errors.
+
+A future version will close this gap without manual setup, using a counting
+writer that works next to any existing writer.
+
+Until then, add the core `DatabaseWriter` for the lowest level you want to
+monitor. Writers stack, so your existing file or custom writers keep working
+alongside it:
 
 ```php
 # config/system/additional.php
@@ -48,8 +74,8 @@ $GLOBALS['TYPO3_CONF_VARS']['LOG']['writerConfiguration'][\Psr\Log\LogLevel::ERR
 > configuration for that component. Add the `DatabaseWriter` there as well if
 > you want those entries counted.
 
-`sys_log` grows over time. Use the core "Table garbage collection" scheduler
-task to prune it.
+This adds one database insert per log entry at that level. `sys_log` grows over
+time. Use the core "Table garbage collection" scheduler task to prune it.
 
 ## Configuration
 
