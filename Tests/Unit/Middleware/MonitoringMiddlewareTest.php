@@ -20,6 +20,7 @@ namespace mteu\Monitoring\Tests\Unit\Middleware;
 use mteu\Monitoring\Authorization\Authorizer;
 use mteu\Monitoring\Cache\MonitoringCacheManager;
 use mteu\Monitoring\Configuration\MonitoringConfiguration;
+use mteu\Monitoring\Configuration\MonitoringConfigurationLoader;
 use mteu\Monitoring\Handler\MonitoringExecutionHandler;
 use mteu\Monitoring\Middleware\MonitoringMiddleware;
 use mteu\Monitoring\Provider\CacheableMonitoringProvider;
@@ -100,7 +101,7 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
         $middleware = new MonitoringMiddleware(
             $shouldCreateResponse ? [$provider] : [],
             $shouldCreateResponse ? [$authorizer] : [],
-            $this->configuration,
+            $this->createConfigurationLoader(),
             $this->responseFactory,
             $this->logger,
             $this->createExecutionHandler(),
@@ -141,7 +142,7 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
         $middleware = new MonitoringMiddleware(
             [$this->createHealthyProvider()],
             [$inactiveButWouldAuthorize],
-            $this->configuration,
+            $this->createConfigurationLoader(),
             $this->responseFactory,
             $this->logger,
             $this->createExecutionHandler(),
@@ -174,7 +175,7 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
         $middleware = new MonitoringMiddleware(
             [$this->createHealthyProvider()],
             [$inactive, $active],
-            $this->configuration,
+            $this->createConfigurationLoader(),
             $this->responseFactory,
             $this->logger,
             $this->createExecutionHandler(),
@@ -207,7 +208,7 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
         $middleware = new MonitoringMiddleware(
             [],
             [$highPriorityAuthorizer, $lowPriorityAuthorizer], // High priority should come first in DI
-            $this->configuration,
+            $this->createConfigurationLoader(),
             $this->responseFactory,
             $this->logger,
             $this->createExecutionHandler(),
@@ -233,7 +234,7 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
         $middleware = new MonitoringMiddleware(
             [$this->createHealthyProvider()],
             [$this->createAuthorizedAuthorizer()],
-            $this->configuration,
+            $this->createConfigurationLoader(),
             $this->responseFactory,
             $this->logger,
             $this->createExecutionHandler(),
@@ -261,7 +262,7 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
         $middleware = new MonitoringMiddleware(
             [$this->createHealthyProvider()],
             [$this->createAuthorizedAuthorizer()],
-            $this->configuration,
+            $this->createConfigurationLoader(),
             $this->responseFactory,
             $this->logger,
             $this->createExecutionHandler(),
@@ -289,7 +290,7 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
         $middleware = new MonitoringMiddleware(
             [$this->createHealthyProvider()],
             [$this->createAuthorizedAuthorizer()],
-            $this->configuration,
+            $this->createConfigurationLoader(),
             $this->responseFactory,
             $this->logger,
             $this->createExecutionHandler(),
@@ -357,7 +358,7 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
         $middleware = new MonitoringMiddleware(
             [$provider],
             [$this->createAuthorizedAuthorizer()],
-            $this->configuration,
+            $this->createConfigurationLoader(),
             $this->responseFactory,
             $this->logger,
             $this->createExecutionHandler(),
@@ -436,7 +437,7 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
         $middleware = new MonitoringMiddleware(
             [$cacheableProvider],
             [$this->createAuthorizedAuthorizer()],
-            $this->configuration,
+            $this->createConfigurationLoader(),
             $this->responseFactory,
             $this->logger,
             $this->createExecutionHandler($cacheManager),
@@ -487,7 +488,7 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
         $middleware = new MonitoringMiddleware(
             [$this->createHealthyProvider()],
             [$authorizer],
-            $this->configuration,
+            $this->createConfigurationLoader(),
             $this->responseFactory,
             $this->logger,
             $this->createExecutionHandler(),
@@ -521,7 +522,7 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
         $middleware = new MonitoringMiddleware(
             [$this->createHealthyProvider()],
             [$this->createAuthorizedAuthorizer()],
-            $this->configuration,
+            $this->createConfigurationLoader(),
             $this->responseFactory,
             $this->logger,
             $this->createExecutionHandler(),
@@ -576,7 +577,7 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
         $middleware = new MonitoringMiddleware(
             [$disabledButActive, $this->createHealthyProvider()],
             [$this->createAuthorizedAuthorizer()],
-            $this->configuration,
+            $this->createConfigurationLoader(),
             $this->responseFactory,
             $this->logger,
             $this->createExecutionHandler(),
@@ -633,7 +634,7 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
         $middleware = new MonitoringMiddleware(
             [$provider, $this->createHealthyProvider()],
             [$this->createAuthorizedAuthorizer()],
-            $this->configuration,
+            $this->createConfigurationLoader(),
             $this->responseFactory,
             $this->logger,
             $this->createExecutionHandler(),
@@ -705,7 +706,7 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
         $middleware = new MonitoringMiddleware(
             [$provider, $this->createHealthyProvider()],
             [$this->createAuthorizedAuthorizer()],
-            $this->configuration,
+            $this->createConfigurationLoader(),
             $this->responseFactory,
             $this->logger,
             $this->createExecutionHandler(),
@@ -733,7 +734,7 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
         $middleware = new MonitoringMiddleware(
             [$this->createHealthyProvider()],
             [$this->createAuthorizedAuthorizer()],
-            $this->configuration,
+            $this->createConfigurationLoader(),
             $this->responseFactory,
             $this->logger,
             $this->createExecutionHandler(),
@@ -767,7 +768,7 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
         $middleware = new MonitoringMiddleware(
             [$this->createHealthyProvider()],
             [$this->createAuthorizedAuthorizer()],
-            $this->configuration,
+            $this->createConfigurationLoader(),
             $this->responseFactory,
             $this->logger,
             $this->createExecutionHandler(),
@@ -806,7 +807,7 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
         $middleware = new MonitoringMiddleware(
             [$this->createHealthyProvider()],
             [$this->createAuthorizedAuthorizer()],
-            $this->configuration,
+            $this->createConfigurationLoader(),
             $this->responseFactory,
             $this->logger,
             $this->createExecutionHandler(),
@@ -837,7 +838,7 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
         $middleware = new MonitoringMiddleware(
             [$this->createHealthyProvider()],
             [$this->createThrowingAuthorizer(throwFromIsActive: false), $this->createAuthorizedAuthorizer()],
-            $this->configuration,
+            $this->createConfigurationLoader(),
             $this->responseFactory,
             $logger,
             $this->createExecutionHandler(),
@@ -870,7 +871,7 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
         $middleware = new MonitoringMiddleware(
             [$this->createHealthyProvider()],
             [$this->createThrowingAuthorizer(throwFromIsActive: true), $this->createAuthorizedAuthorizer()],
-            $this->configuration,
+            $this->createConfigurationLoader(),
             $this->responseFactory,
             $logger,
             $this->createExecutionHandler(),
@@ -894,7 +895,7 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
         $middleware = new MonitoringMiddleware(
             [$this->createHealthyProvider()],
             [$this->createThrowingAuthorizer(throwFromIsActive: false)],
-            $this->configuration,
+            $this->createConfigurationLoader(),
             $this->responseFactory,
             new CollectingLogger(),
             $this->createExecutionHandler(),
@@ -951,6 +952,11 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
         $mapperFactory = new TreeMapperFactory();
         $provider = new TypedExtensionConfigurationProvider($this->extensionConfiguration, $mapperFactory);
         return $provider->get(MonitoringConfiguration::class);
+    }
+
+    private function createConfigurationLoader(): MonitoringConfigurationLoader
+    {
+        return new MonitoringConfigurationLoader(fn(): MonitoringConfiguration => $this->configuration);
     }
 
     private function createRequestMock(string $path, string $scheme = 'https'): ServerRequestInterface
@@ -1105,7 +1111,7 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
         $middleware = new MonitoringMiddleware(
             [$this->createHealthyProvider()],
             [$this->createCallbackAuthorizer('only', $authorizerGrantsAccess, $callOrder)],
-            $this->configuration,
+            $this->createConfigurationLoader(),
             $this->responseFactory,
             $logger,
             $this->createExecutionHandler(),
@@ -1133,5 +1139,49 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
             $warnings[0]['context'],
         );
         self::assertStringNotContainsString('presented-token-value', json_encode($logger->records(), JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * @return \Generator<string, array{string}>
+     */
+    public static function requestPathDuringInvalidConfigurationProvider(): \Generator
+    {
+        yield 'regular page' => ['/about-us'];
+        yield 'default endpoint path' => ['/monitor/health'];
+    }
+
+    #[Test]
+    #[AllowMockObjectsWithoutExpectations]
+    #[DataProvider('requestPathDuringInvalidConfigurationProvider')]
+    public function invalidConfigurationPassesRequestToNextHandlerAndLogsInvalidPaths(string $path): void
+    {
+        $extensionConfiguration = self::createStub(ExtensionConfiguration::class);
+        $extensionConfiguration->method('get')->willReturn([
+            'api' => ['endpoint' => ['not', 'a', 'string']],
+        ]);
+        $provider = new TypedExtensionConfigurationProvider($extensionConfiguration, new TreeMapperFactory());
+        $logger = new CollectingLogger();
+        $pageResponse = $this->responseFactory->createResponse(200);
+        $nextHandler = self::createStub(RequestHandlerInterface::class);
+        $nextHandler->method('handle')->willReturn($pageResponse);
+
+        $middleware = new MonitoringMiddleware(
+            [$this->createHealthyProvider()],
+            [$this->createAuthorizedAuthorizer()],
+            new MonitoringConfigurationLoader(
+                static fn(): MonitoringConfiguration => $provider->get(MonitoringConfiguration::class),
+            ),
+            $this->responseFactory,
+            $logger,
+            $this->createExecutionHandler(),
+        );
+
+        $response = $middleware->process($this->createRequestMock($path), $nextHandler);
+
+        self::assertSame($pageResponse, $response);
+
+        $errors = $logger->recordsWithLevel(LogLevel::ERROR);
+        self::assertCount(1, $errors);
+        self::assertSame(['endpoint'], $errors[0]['context']['invalidPaths']);
     }
 }

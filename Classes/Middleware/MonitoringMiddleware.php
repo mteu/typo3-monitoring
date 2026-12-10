@@ -19,7 +19,9 @@ namespace mteu\Monitoring\Middleware;
 
 use mteu\Monitoring\Authorization\Authorizer;
 use mteu\Monitoring\Authorization\AuthorizersByPriority;
+use mteu\Monitoring\Configuration\Exception\InvalidMonitoringConfigurationException;
 use mteu\Monitoring\Configuration\MonitoringConfiguration;
+use mteu\Monitoring\Configuration\MonitoringConfigurationLoader;
 use mteu\Monitoring\Handler\MonitoringExecutionHandler;
 use mteu\Monitoring\Provider\MonitoringProvider;
 use mteu\Monitoring\Result\Result;
@@ -56,7 +58,7 @@ final readonly class MonitoringMiddleware implements MiddlewareInterface
         /** @var iterable<Authorizer> $authorizers */
         #[Autowire(service: AuthorizersByPriority::class)]
         private iterable $authorizers,
-        private MonitoringConfiguration $monitoringConfiguration,
+        private MonitoringConfigurationLoader $configurationLoader,
         private ResponseFactoryInterface $responseFactory,
         private LoggerInterface $logger,
         private MonitoringExecutionHandler $executionHandler,
@@ -64,11 +66,20 @@ final readonly class MonitoringMiddleware implements MiddlewareInterface
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        if ($this->monitoringConfiguration->endpoint === '') {
+        // The endpoint path is part of the configuration, so a broken configuration cannot be scoped to the
+        // endpoint. Pages keep working and the endpoint stays unreachable, which fails closed.
+        try {
+            $configuration = $this->configurationLoader->load();
+        } catch (InvalidMonitoringConfigurationException $exception) {
+            $this->logInvalidConfiguration($exception);
             return $handler->handle($request);
         }
 
-        if (!$this->isValid($request)) {
+        if ($configuration->endpoint === '') {
+            return $handler->handle($request);
+        }
+
+        if (!$this->isValid($request, $configuration)) {
             return $handler->handle($request);
         }
 
@@ -90,7 +101,7 @@ final readonly class MonitoringMiddleware implements MiddlewareInterface
             }
         }
 
-        if ($this->monitoringConfiguration->enforceHttps && !$this->isHttps($request)) {
+        if ($configuration->enforceHttps && !$this->isHttps($request)) {
             $this->logRejectedRequest($request, 'unsupported-protocol');
 
             try {
@@ -134,7 +145,7 @@ final readonly class MonitoringMiddleware implements MiddlewareInterface
                 'status' => $overallStatus->value,
             ];
 
-            if ($this->monitoringConfiguration->includeServicesHealth) {
+            if ($configuration->includeServicesHealth) {
                 $responseArray['services'] = $this->summarizeResults($results);
             }
 
@@ -149,9 +160,17 @@ final readonly class MonitoringMiddleware implements MiddlewareInterface
         }
     }
 
-    private function isValid(ServerRequestInterface $request): bool
+    private function isValid(ServerRequestInterface $request, MonitoringConfiguration $configuration): bool
     {
-        return rtrim($request->getUri()->getPath(), '/') === $this->monitoringConfiguration->endpoint;
+        return rtrim($request->getUri()->getPath(), '/') === $configuration->endpoint;
+    }
+
+    private function logInvalidConfiguration(InvalidMonitoringConfigurationException $exception): void
+    {
+        $this->logger->error('Monitoring endpoint is disabled because its extension configuration is invalid', [
+            'invalidPaths' => $exception->invalidPaths,
+            'exception' => $exception,
+        ]);
     }
 
     private function isHttps(ServerRequestInterface $request): bool
