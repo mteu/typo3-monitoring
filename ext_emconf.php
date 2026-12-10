@@ -24,7 +24,7 @@ $EM_CONF[$_EXTKEY] = [
     'author_email' => 'mteu@mailbox.org',
     'constraints' => [
         'depends' => [
-            'typo3' => '13.4.23-14.3.99',
+            'typo3' => '13.4.40-14.3.99',
             'php' => '8.3.0-8.5.99',
             'typed_extconf' => '1.3.0-1.99.99',
         ],
