@@ -18,7 +18,6 @@ declare(strict_types=1);
 namespace mteu\Monitoring\Backend\Controller;
 
 use mteu\Monitoring\Authorization\Authorizer;
-use mteu\Monitoring\Cache\MonitoringCacheManager;
 use mteu\Monitoring\Configuration\MonitoringConfiguration;
 use mteu\Monitoring\Handler\MonitoringExecutionHandler;
 use mteu\Monitoring\Provider\CacheableMonitoringProvider;
@@ -65,7 +64,6 @@ final readonly class MonitoringController extends AbstractSubModuleController
         #[AutowireIterator(tag: 'monitoring.reporter', defaultPriorityMethod: 'getPriority')]
         private iterable $reporters,
         private MonitoringExecutionHandler $executionHandler,
-        private MonitoringCacheManager $cacheManager,
         private MonitoringConfiguration $monitoringConfiguration,
         private FormProtectionFactory $formProtectionFactory,
     ) {
@@ -154,7 +152,7 @@ final readonly class MonitoringController extends AbstractSubModuleController
 
             // Check for cache expiration time
             if ($monitoringProvider instanceof CacheableMonitoringProvider) {
-                $expirationTime = $this->cacheManager->getCacheExpirationTime($monitoringProvider->getCacheKey());
+                $expirationTime = $this->executionHandler->findCacheExpirationTime($monitoringProvider);
 
                 if ($expirationTime !== null) {
                     $providerTemplateVariables[$monitoringProvider::class]['cacheExpiresAt'] = $expirationTime;

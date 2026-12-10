@@ -156,7 +156,22 @@ final readonly class MonitoringCacheManager
 
     public function flushProviderCache(string $providerClass): bool
     {
-        return $this->flushByTags([str_replace('\\', '_', $providerClass)]);
+        return $this->flushByTags([$this->providerTag($providerClass)]);
+    }
+
+    /**
+     * Class names that form a valid TYPO3 cache tag keep their readable form, so existing entries stay flushable.
+     * Anything else, such as an anonymous class, is hashed.
+     */
+    public function providerTag(string $providerClass): string
+    {
+        $readableTag = str_replace('\\', '_', $providerClass);
+
+        if (preg_match(FrontendInterface::PATTERN_TAG, $readableTag) === 1) {
+            return $readableTag;
+        }
+
+        return 'monitoring_provider_' . hash('xxh128', $providerClass);
     }
 
     public function flushByCacheKey(string $cacheKey): bool

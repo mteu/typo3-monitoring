@@ -141,6 +141,11 @@ final class ExpensiveProvider implements CacheableMonitoringProvider
 }
 ```
 
+A cache key that is a valid TYPO3 cache identifier (letters, digits, `_`, `%`,
+`-`, `&`, at most 250 characters) is used as is, with backslashes turned into
+underscores. Any other key is hashed together with the provider class. It still
+works, but the entry is harder to find in the cache backend.
+
 #### Cache Expiration Behavior
 
 Cached results are automatically managed by the monitoring system:

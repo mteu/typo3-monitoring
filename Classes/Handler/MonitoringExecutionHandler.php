@@ -24,6 +24,7 @@ use mteu\Monitoring\Result\MonitoringResult;
 use mteu\Monitoring\Result\Result;
 use mteu\Monitoring\Result\Status;
 use Psr\Log\LoggerInterface;
+use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 
 /**
  * MonitoringExecutionHandler.
@@ -62,23 +63,7 @@ final readonly class MonitoringExecutionHandler
                 ]);
             }
 
-            try {
-                $results[$name] = $this->executeProvider($provider);
-            } catch (\Throwable $e) {
-                $this->logger->error('Monitoring provider threw during execution', [
-                    'provider' => $name,
-                    'exceptionClass' => $e::class,
-                    'exception' => $e->getMessage(),
-                ]);
-
-                // Reasons reach the backend module and report emails. Exception messages often carry hosts,
-                // credentials or SQL, so they stay in the log.
-                $results[$name] = new MonitoringResult(
-                    $name,
-                    Status::Unhealthy,
-                    sprintf('Provider threw %s during execution. See the TYPO3 log for details.', $e::class),
-                );
-            }
+            $results[$name] = $this->executeProvider($provider);
         }
 
         return $results;
@@ -89,11 +74,54 @@ final readonly class MonitoringExecutionHandler
         return $this->executeProviderWithMetadata($provider)->result;
     }
 
+    /**
+     * Providers are an extension point. A throwing provider is reported as unhealthy, so it cannot take down the
+     * endpoint, the CLI, the reporter or the backend modules for every other provider.
+     */
     public function executeProviderWithMetadata(MonitoringProvider $provider, bool $useCache = true): ProviderExecutionOutcome
     {
-        return $provider instanceof CacheableMonitoringProvider
-            ? $this->executeWithCaching($provider, $useCache)
-            : $this->executeWithoutCaching($provider);
+        try {
+            return $provider instanceof CacheableMonitoringProvider
+                ? $this->executeWithCaching($provider, $useCache)
+                : $this->executeWithoutCaching($provider);
+        } catch (\Throwable $e) {
+            $name = $provider->getName();
+
+            $this->logger->error('Monitoring provider threw during execution', [
+                'provider' => $name,
+                'class' => $provider::class,
+                'exceptionClass' => $e::class,
+                'exception' => $e->getMessage(),
+            ]);
+
+            // Reasons reach the backend module and report emails. Exception messages often carry hosts,
+            // credentials or SQL, so they stay in the log.
+            return new ProviderExecutionOutcome(
+                new MonitoringResult(
+                    $name,
+                    Status::Unhealthy,
+                    sprintf('Provider threw %s during execution. See the TYPO3 log for details.', $e::class),
+                ),
+                false,
+            );
+        }
+    }
+
+    public function findCacheExpirationTime(CacheableMonitoringProvider $provider): ?\DateTimeImmutable
+    {
+        try {
+            $cacheIdentifier = $this->cacheIdentifierFor($provider);
+        } catch (\Throwable $e) {
+            $this->logger->warning('Monitoring provider threw while building its cache key', [
+                'provider' => $provider::class,
+                'exceptionClass' => $e::class,
+                'exception' => $e->getMessage(),
+            ]);
+
+            return null;
+        }
+
+        return $this->cacheManager->getCacheExpirationTime($cacheIdentifier);
     }
 
     private function executeWithoutCaching(MonitoringProvider $provider): ProviderExecutionOutcome
@@ -105,7 +133,7 @@ final readonly class MonitoringExecutionHandler
         CacheableMonitoringProvider $provider,
         bool $useCache,
     ): ProviderExecutionOutcome {
-        $cacheKey = $this->sanitizeIdentifier($provider->getCacheKey());
+        $cacheKey = $this->cacheIdentifierFor($provider);
 
         if ($useCache) {
             $cachedResult = $this->cacheManager->getCachedResult($cacheKey);
@@ -120,15 +148,26 @@ final readonly class MonitoringExecutionHandler
         $this->cacheManager->setCachedResult(
             $cacheKey,
             $result,
-            [$this->sanitizeIdentifier($provider::class)],
+            [$this->cacheManager->providerTag($provider::class)],
             $provider->getCacheLifetime(),
         );
 
         return new ProviderExecutionOutcome($result, false);
     }
 
-    private function sanitizeIdentifier(string $identifier): string
+    /**
+     * Keys that already form a valid TYPO3 cache identifier keep their readable form, so existing entries survive.
+     * Any other key is hashed, together with the provider class to keep providers apart.
+     */
+    private function cacheIdentifierFor(CacheableMonitoringProvider $provider): string
     {
-        return str_replace('\\', '_', $identifier);
+        $cacheKey = $provider->getCacheKey();
+        $readableIdentifier = str_replace('\\', '_', $cacheKey);
+
+        if (preg_match(FrontendInterface::PATTERN_ENTRYIDENTIFIER, $readableIdentifier) === 1) {
+            return $readableIdentifier;
+        }
+
+        return 'monitoring_' . hash('xxh128', $provider::class . '|' . $cacheKey);
     }
 }

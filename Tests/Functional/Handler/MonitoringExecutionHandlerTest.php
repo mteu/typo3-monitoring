@@ -20,7 +20,9 @@ namespace mteu\Monitoring\Tests\Functional\Handler;
 use mteu\Monitoring\Cache\MonitoringCacheManager;
 use mteu\Monitoring\Handler\MonitoringExecutionHandler;
 use mteu\Monitoring\Handler\ProviderExecutionOutcome;
+use mteu\Monitoring\Provider\CacheableMonitoringProvider;
 use mteu\Monitoring\Result\MonitoringResult;
+use mteu\Monitoring\Result\Result;
 use mteu\Monitoring\Result\Status;
 use mteu\Monitoring\Tests\Functional\Fixtures\CacheableProvider;
 use mteu\Monitoring\Tests\Functional\Fixtures\ConfigurableProvider;
@@ -30,6 +32,7 @@ use mteu\Monitoring\Tests\Functional\Fixtures\ThrowingProvider;
 use mteu\Monitoring\Tests\Functional\MonitoringFunctionalTestCase;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\Cache\Exception\NoSuchCacheException;
@@ -235,6 +238,78 @@ final class MonitoringExecutionHandlerTest extends MonitoringFunctionalTestCase
 
         self::assertArrayHasKey('active-provider', $results);
         self::assertArrayNotHasKey('inactive-provider', $results);
+    }
+
+    #[Test]
+    public function executeProviderWithMetadataIsolatesThrowingProviderAsUnhealthy(): void
+    {
+        $outcome = $this->executionHandler->executeProviderWithMetadata(new ThrowingProvider());
+
+        self::assertFalse($outcome->fromCache);
+        self::assertSame(Status::Unhealthy, $outcome->result->getStatus());
+        self::assertStringNotContainsString('Provider exploded during execution', (string)$outcome->result->getReason());
+    }
+
+    /**
+     * @return \Generator<string, array{non-empty-string}>
+     */
+    public static function cacheKeyOutsideTheTypo3IdentifierPatternProvider(): \Generator
+    {
+        yield 'spaces, slashes and colons' => ['hostile key/with:invalid*chars'];
+        yield 'namespace separators' => ['Vendor\\Extension\\HealthKey'];
+        yield 'longer than 250 characters' => [str_repeat('a', 251)];
+    }
+
+    #[Test]
+    #[DataProvider('cacheKeyOutsideTheTypo3IdentifierPatternProvider')]
+    public function cacheKeyOutsideTheTypo3IdentifierPatternIsCachedAndItsExpiryFound(string $cacheKey): void
+    {
+        $provider = new class ($cacheKey) implements CacheableMonitoringProvider {
+            public function __construct(private readonly string $cacheKey) {}
+
+            public function getName(): string
+            {
+                return 'odd-cache-key-provider';
+            }
+
+            public function getDescription(): string
+            {
+                return 'Cacheable provider with a key TYPO3 would reject as identifier';
+            }
+
+            public function isEnabled(): bool
+            {
+                return true;
+            }
+
+            public function isActive(): bool
+            {
+                return true;
+            }
+
+            public function execute(): Result
+            {
+                return new MonitoringResult('odd-cache-key-provider', Status::Healthy);
+            }
+
+            public function getCacheKey(): string
+            {
+                return $this->cacheKey;
+            }
+
+            public function getCacheLifetime(): int
+            {
+                return 900;
+            }
+        };
+
+        $first = $this->executionHandler->executeProviderWithMetadata($provider);
+        $second = $this->executionHandler->executeProviderWithMetadata($provider);
+
+        self::assertTrue($first->result->isHealthy(), 'An odd cache key must not turn into a provider failure');
+        self::assertFalse($first->fromCache);
+        self::assertTrue($second->fromCache);
+        self::assertNotNull($this->executionHandler->findCacheExpirationTime($provider));
     }
 
     #[Test]

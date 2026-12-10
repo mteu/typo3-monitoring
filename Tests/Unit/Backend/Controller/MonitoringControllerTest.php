@@ -89,6 +89,24 @@ final class MonitoringControllerTest extends Framework\TestCase
     }
 
     #[Test]
+    #[AllowMockObjectsWithoutExpectations]
+    public function throwingProviderIsShownAsUnhealthyInsteadOfFailingTheModule(): void
+    {
+        $throwingProvider = $this->createMock(MonitoringProvider::class);
+        $throwingProvider->method('getName')->willReturn('Throwing');
+        $throwingProvider->method('getDescription')->willReturn('provider that throws');
+        $throwingProvider->method('isEnabled')->willReturn(true);
+        $throwingProvider->method('isActive')->willReturn(true);
+        $throwingProvider->method('execute')->willThrowException(new \RuntimeException('SQLSTATE secret', 1764000003));
+
+        $variables = $this->buildProviderTemplateVariables([$throwingProvider]);
+
+        $entry = $variables[$throwingProvider::class];
+        self::assertFalse($entry['isHealthy']);
+        self::assertSame('unhealthy', $entry['status']);
+    }
+
+    #[Test]
     public function unhealthyCountIgnoresInactiveProvidersAndDegradedCountIsSeparate(): void
     {
         // Shape mirrors buildProviderTemplateVariables() output. A degraded provider
@@ -145,7 +163,6 @@ final class MonitoringControllerTest extends Framework\TestCase
         foreach ([
             'monitoringProviders' => $providers,
             'executionHandler' => $executionHandler,
-            'cacheManager' => new MonitoringCacheManager($this->createMock(CacheManager::class)),
             'formProtectionFactory' => $formProtectionFactory,
         ] as $property => $value) {
             $reflection->getProperty($property)->setValue($controller, $value);

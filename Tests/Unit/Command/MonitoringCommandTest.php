@@ -81,6 +81,48 @@ final class MonitoringCommandTest extends Framework\TestCase
     }
 
     #[Test]
+    public function throwingProviderIsReportedAsFailedWhileOtherProvidersStillRun(): void
+    {
+        $throwing = new readonly class () implements MonitoringProvider {
+            public function getName(): string
+            {
+                return 'ThrowingProvider';
+            }
+
+            public function getDescription(): string
+            {
+                return '';
+            }
+
+            public function isEnabled(): bool
+            {
+                return true;
+            }
+
+            public function isActive(): bool
+            {
+                return true;
+            }
+
+            public function execute(): MonitoringResult
+            {
+                throw new \RuntimeException('SQLSTATE connect to mysql://user:FAKE-SECRET@db failed', 1764000004);
+            }
+        };
+        $healthy = $this->createProvider('HealthyProvider', isActive: true, isHealthy: true);
+
+        $tester = new CommandTester(new MonitoringCommand([$throwing, $healthy], $this->createExecutionHandler()));
+
+        self::assertSame(Command::FAILURE, $tester->execute([]));
+
+        $display = $tester->getDisplay();
+        self::assertStringContainsString('ThrowingProvider', $display);
+        self::assertStringContainsString('HealthyProvider', $display);
+        self::assertStringContainsString('Monitoring status: FAILED', $display);
+        self::assertStringNotContainsString('FAKE-SECRET', $display);
+    }
+
+    #[Test]
     public function skipsInactiveProvidersInOutput(): void
     {
         $active = $this->createProvider('ActiveProvider', isActive: true, isHealthy: true);
