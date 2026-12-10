@@ -48,7 +48,8 @@ interface Reporter
     public function getName(): string;
 
     /**
-     * Static ::getPriority() used in the DI autowiring for sorting.
+     * Reporters are dispatched in descending priority order. Read on every run, so the value may come from
+     * extension configuration.
      */
     public static function getPriority(): int;
 }

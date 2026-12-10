@@ -34,7 +34,8 @@ interface Authorizer
     public function getDescription(): string;
 
     /**
-     * Static ::getPriority() used in the DI autowiring for sorting.
+     * Authorizers are asked in descending priority order. Read on every request, so the value may come from
+     * extension configuration.
      */
     public static function getPriority(): int;
 }

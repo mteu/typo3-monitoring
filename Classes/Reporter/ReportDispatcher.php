@@ -23,6 +23,7 @@ use mteu\Monitoring\Handler\MonitoringExecutionHandler;
 use mteu\Monitoring\Provider\MonitoringProvider;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autoconfigure;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use TYPO3\CMS\Core\Context\Context;
 
@@ -44,7 +45,7 @@ final readonly class ReportDispatcher
         private iterable $monitoringProviders,
 
         /** @var iterable<Reporter> $reporters */
-        #[AutowireIterator(tag: 'monitoring.reporter', defaultPriorityMethod: 'getPriority')]
+        #[Autowire(service: ReportersByPriority::class)]
         private iterable $reporters,
         private MonitoringExecutionHandler $executionHandler,
         private NotificationStateCacheManager $stateCacheManager,

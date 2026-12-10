@@ -19,7 +19,10 @@ On each run the dispatcher:
    - `Reminder` — same failure set, reminder interval elapsed;
    - `Recovered` — status returned to healthy after an outage (one-off);
    - `None` — nothing to send (healthy, or throttled within the interval);
-3. fans the decision out to every active reporter whose **threshold** accepts it.
+3. fans the decision out to every active reporter whose **threshold** accepts it,
+   from the highest `getPriority()` to the lowest. The priority is read on
+   every run, so a changed value in the extension configuration takes effect
+   without rebuilding the DI container.
 
 State lives in a dedicated `typo3_monitoring_notification` cache that is
 deliberately outside the `system` cache group, so flushing system caches

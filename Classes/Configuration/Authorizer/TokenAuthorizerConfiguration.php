@@ -18,6 +18,7 @@ declare(strict_types=1);
 namespace mteu\Monitoring\Configuration\Authorizer;
 
 use mteu\TypedExtConf\Attribute\ExtConfProperty;
+use mteu\TypedExtConf\Attribute\ExtensionConfig;
 
 /**
  * TokenAuthorizerConfiguration.
@@ -25,6 +26,7 @@ use mteu\TypedExtConf\Attribute\ExtConfProperty;
  * @author Martin Adler <mteu@mailbox.org>
  * @license GPL-2.0-or-later
  */
+#[ExtensionConfig(extensionKey: 'monitoring')]
 final readonly class TokenAuthorizerConfiguration implements AuthorizerConfiguration
 {
     /**

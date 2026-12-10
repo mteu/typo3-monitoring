@@ -102,3 +102,7 @@ final class CustomAuthorizer implements Authorizer
 **Default Priorities:**
 - `TokenAuthorizer`: 10
 - `AdminUserAuthorizer`: -10
+
+Higher values are asked first. Authorizers with equal priority keep their
+registration order. The priority is read on every request, so a changed value
+in the extension configuration takes effect without rebuilding the DI container.

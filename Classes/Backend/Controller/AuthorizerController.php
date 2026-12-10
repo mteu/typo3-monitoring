@@ -18,11 +18,12 @@ declare(strict_types=1);
 namespace mteu\Monitoring\Backend\Controller;
 
 use mteu\Monitoring\Authorization\Authorizer;
+use mteu\Monitoring\Authorization\AuthorizersByPriority;
 use mteu\Monitoring\Authorization\TokenAuthorizer;
 use mteu\Monitoring\Configuration\MonitoringConfiguration;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
-use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use TYPO3\CMS\Backend\Attribute\AsController;
 use TYPO3\CMS\Backend\Module\ModuleProvider;
 use TYPO3\CMS\Backend\Routing\UriBuilder;
@@ -51,7 +52,7 @@ final readonly class AuthorizerController extends AbstractSubModuleController
         UriBuilder $uriBuilder,
 
         /** @var Authorizer[] $authorizers */
-        #[AutowireIterator(tag: 'monitoring.authorizer', defaultPriorityMethod: 'getPriority')]
+        #[Autowire(service: AuthorizersByPriority::class)]
         private iterable $authorizers,
         private MonitoringConfiguration $monitoringConfiguration,
         private HashService $hashService,
