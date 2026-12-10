@@ -42,19 +42,27 @@ use PHPUnit\Framework\Attributes\UsesClass;
 #[UsesClass(LogLevelCount::class)]
 final class LogProviderTest extends MonitoringFunctionalTestCase
 {
-    protected function setUp(): void
-    {
-        // Values are strings on purpose: that is how the extension configuration module stores them.
-        $this->configurationToUseInTestInstance['EXTENSIONS']['monitoring']['provider']['mteu\\Monitoring\\Provider\\LogProvider'] = [
-            'enabled' => '1',
-            'degradedLevel' => 'error',
-            'unhealthyLevel' => 'critical',
-            'timeWindow' => '900',
-            'minimumEntries' => '1',
-        ];
-
-        parent::setUp();
-    }
+    protected array $configurationToUseInTestInstance = [
+        'SYS' => [
+            'caching' => [
+                'cacheConfigurations' => self::CACHE_CONFIGURATIONS,
+            ],
+        ],
+        'EXTENSIONS' => [
+            'monitoring' => [
+                'provider' => [
+                    // Values are strings on purpose: that is how the extension configuration module stores them.
+                    'mteu\\Monitoring\\Provider\\LogProvider' => [
+                        'enabled' => '1',
+                        'degradedLevel' => 'error',
+                        'unhealthyLevel' => 'critical',
+                        'timeWindow' => '900',
+                        'minimumEntries' => '1',
+                    ],
+                ],
+            ],
+        ],
+    ];
 
     #[Test]
     public function itMapsTheExtensionConfiguration(): void

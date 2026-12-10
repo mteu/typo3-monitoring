@@ -29,9 +29,9 @@ use mteu\Monitoring\Provider\Log\LogLevelCount;
  */
 final class LogEntryRepositoryStub implements LogEntryRepository
 {
-    public ?int $requestedSince = null;
+    private ?int $requestedSince = null;
 
-    public ?LogLevel $requestedLeastSevereLevel = null;
+    private ?LogLevel $requestedLeastSevereLevel = null;
 
     /**
      * @param list<LogLevelCount> $counts most severe first
@@ -49,5 +49,15 @@ final class LogEntryRepositoryStub implements LogEntryRepository
             $this->counts,
             static fn(LogLevelCount $count): bool => $count->level->isAtLeastAsSevereAs($leastSevereLevel),
         ));
+    }
+
+    public function requestedSince(): ?int
+    {
+        return $this->requestedSince;
+    }
+
+    public function requestedLeastSevereLevel(): ?LogLevel
+    {
+        return $this->requestedLeastSevereLevel;
     }
 }

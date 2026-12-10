@@ -21,7 +21,7 @@ namespace mteu\Monitoring\Provider\Log;
  * @author Martin Adler <mteu@mailbox.org>
  * @license GPL-2.0-or-later
  */
-final class InvalidLogProviderSetting extends \InvalidArgumentException
+final class InvalidLogProviderSetting extends \Exception
 {
     public function __construct(
         public readonly string $setting,

@@ -88,7 +88,7 @@ final class LogProviderTest extends Framework\TestCase
 
         $this->createProvider(new LogProviderConfiguration(timeWindow: 300), $repository)->execute();
 
-        self::assertSame(self::NOW - 300, $repository->requestedSince);
+        self::assertSame(self::NOW - 300, $repository->requestedSince());
     }
 
     #[Test]
@@ -200,7 +200,7 @@ final class LogProviderTest extends Framework\TestCase
             $repository,
         )->execute();
 
-        self::assertSame($expectedLeastSevereLevel, $repository->requestedLeastSevereLevel);
+        self::assertSame($expectedLeastSevereLevel, $repository->requestedLeastSevereLevel());
     }
 
     #[Test]
@@ -222,7 +222,7 @@ final class LogProviderTest extends Framework\TestCase
         $result = $this->createProvider(new LogProviderConfiguration(degradedLevel: ''), $repository)->execute();
 
         self::assertSame(Status::Healthy, $result->getStatus());
-        self::assertNull($repository->requestedSince);
+        self::assertNull($repository->requestedSince());
         self::assertStringContainsString('disabled', (string)$result->getReason());
     }
 
@@ -249,7 +249,7 @@ final class LogProviderTest extends Framework\TestCase
 
         self::assertSame(Status::Degraded, $result->getStatus());
         self::assertStringContainsString('"' . $expectedSetting . '"', (string)$result->getReason());
-        self::assertNull($repository->requestedSince);
+        self::assertNull($repository->requestedSince());
     }
 
     #[Test]

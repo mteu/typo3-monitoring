@@ -114,7 +114,7 @@ final readonly class SysLogEntryRepository implements LogEntryRepository
         $counts = [];
 
         foreach ($levels as $level) {
-            if (isset($totals[$level->value])) {
+            if (array_key_exists($level->value, $totals)) {
                 $counts[] = new LogLevelCount($level, $totals[$level->value]);
             }
         }
