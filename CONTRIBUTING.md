@@ -51,7 +51,7 @@ composer test:functional
 
 #### Testing Against Supported TYPO3 Versions
 
-This extension supports **TYPO3 13.4 & 14.3** on **PHP 8.3, 8.4 and 8.5**. A plain
+This extension supports **TYPO3 13.4 & 14.3** on **PHP 8.3, 8.4, 8.5 and 8.6**. A plain
 `composer install` resolves only the highest combination, so `composer test` then
 covers just one of the combinations CI gates on. For version-sensitive changes,
 verify both lines locally the same way CI does:

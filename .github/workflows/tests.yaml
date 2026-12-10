@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php-version: [ "8.3", "8.4", "8.5" ]
+        php-version: [ "8.3", "8.4", "8.5", "8.6" ]
         typo3-version: [ "13.4", "14.3"]
         dependencies: [ "highest", "lowest" ]
     env:
@@ -41,11 +41,14 @@ jobs:
           coverage: pcov
 
       # Install dependencies
+      # @todo Drop the platform override once eliashaeussler/phpunit-attributes and eliashaeussler/version-bumper allow PHP 8.6
       - name: Install Composer dependencies
         uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda # 4.0.0
         with:
           dependency-versions: ${{ matrix.dependencies }}
-          composer-options: --with=typo3/cms-core:"^${{ matrix.typo3-version }}"
+          composer-options: >-
+            --with=typo3/cms-core:"^${{ matrix.typo3-version }}"
+            ${{ matrix.php-version == '8.6' && '--ignore-platform-req=php+' || '' }}
 
       - name: Run tests
         run: composer test
