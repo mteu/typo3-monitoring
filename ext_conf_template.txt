@@ -8,6 +8,7 @@
 # customsubcategory=30=Report Dispatcher
 # customsubcategory=40=Email Reporter
 # customsubcategory=50=Scheduler Provider
+# customsubcategory=60=Log Provider
 
 api {
     # cat=endpoint/1/10; type=string; label=Endpoint Route
@@ -55,6 +56,19 @@ provider {
         overdueSeverity=unhealthy
         # cat=provider/50/50; type=options[Unhealthy (alerts)=unhealthy,Degraded (no alert)=degraded]; label=Stale heartbeat severity:Health state reported when cron has not invoked the scheduler within the heartbeat threshold. A heartbeat that never ran at all is always unhealthy.
         heartbeatStaleSeverity=unhealthy
+    }
+    # Like the Scheduler Provider key above, this path is a configuration identifier kept in sync with the #[ExtConfProperty] paths in LogProviderConfiguration, not with the FQCN.
+    mteu\Monitoring\Provider\LogProvider {
+        # cat=provider/60/10; type=boolean; label=Enable Log Provider:Counts recent log entries in the sys_log table and degrades the health status once a configured level is reached. Uncaught exceptions are covered out of the box; enable the TYPO3 DatabaseWriter for full PSR-3 coverage.
+        enabled=0
+        # cat=provider/60/20; type=options[Disabled=,Warning=warning,Error (default)=error,Critical=critical,Alert=alert,Emergency=emergency]; label=Degraded from level:Lowest log level that reports degraded (HTTP 200, no alert by default).
+        degradedLevel=error
+        # cat=provider/60/30; type=options[Disabled (default)=,Warning=warning,Error=error,Critical=critical,Alert=alert,Emergency=emergency]; label=Unhealthy from level:Lowest log level that reports unhealthy (HTTP 503). Visitors can trigger log entries, so do not enable this when a load balancer or orchestrator routes traffic based on the endpoint.
+        unhealthyLevel=
+        # cat=provider/60/40; type=int+; label=Time window (seconds):Only log entries within this many seconds count. Defaults to 900 (15 minutes).
+        timeWindow=900
+        # cat=provider/60/50; type=int+; label=Minimum entries:Number of matching log entries within the time window before a level threshold applies. Defaults to 1.
+        minimumEntries=1
     }
 }
 reportDispatcher {
