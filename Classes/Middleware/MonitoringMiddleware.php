@@ -18,6 +18,7 @@ declare(strict_types=1);
 namespace mteu\Monitoring\Middleware;
 
 use mteu\Monitoring\Authorization\Authorizer;
+use mteu\Monitoring\Authorization\AuthorizersByPriority;
 use mteu\Monitoring\Configuration\MonitoringConfiguration;
 use mteu\Monitoring\Handler\MonitoringExecutionHandler;
 use mteu\Monitoring\Provider\MonitoringProvider;
@@ -29,6 +30,7 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\HttpFoundation\Response;
 use TYPO3\CMS\Core\Http\NormalizedParams;
@@ -52,7 +54,7 @@ final readonly class MonitoringMiddleware implements MiddlewareInterface
         private iterable $monitoringProviders,
 
         /** @var iterable<Authorizer> $authorizers */
-        #[AutowireIterator(tag: 'monitoring.authorizer', defaultPriorityMethod: 'getPriority')]
+        #[Autowire(service: AuthorizersByPriority::class)]
         private iterable $authorizers,
         private MonitoringConfiguration $monitoringConfiguration,
         private ResponseFactoryInterface $responseFactory,

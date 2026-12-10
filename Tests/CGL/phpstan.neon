@@ -35,6 +35,8 @@ parameters:
 				- mteu\Monitoring\Backend\Controller\AbstractSubModuleController
 				- mteu\Monitoring\Tests\Functional\MonitoringFunctionalTestCase
 				- mteu\Monitoring\Tests\Unit\MonitoringTestCase
+				- mteu\Monitoring\Tests\Unit\Fixtures\Authorization\AuthorizerStub
+				- mteu\Monitoring\Tests\Unit\Fixtures\Reporter\ReporterStub
 				- mteu\Monitoring\Tests\Functional\Provider\Scheduler\SchedulerProviderFunctionalTestCase
 
 	ignoreErrors:
@@ -43,6 +45,11 @@ parameters:
 		- identifier: ergebnis.noParameterWithNullDefaultValue
 		- identifier: ergebnis.noParameterWithNullableTypeDeclaration
 		- identifier: ergebnis.noNamedArgument
+
+		# getPriority() is deprecated for implementers only. The extension itself must call it until 2.0.
+		-
+			identifier: staticMethod.deprecated
+			message: '#^Call to deprecated method getPriority\(\) of (class|interface) mteu\\Monitoring\\#'
 
 		# Allow reference parameters in test callback authorizers
 		-

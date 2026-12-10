@@ -59,10 +59,10 @@ final readonly class MonitoringController extends AbstractSubModuleController
         #[AutowireIterator(tag: 'monitoring.provider')]
         private iterable $monitoringProviders,
         /** @var Authorizer[] $authorizers */
-        #[AutowireIterator(tag: 'monitoring.authorizer', defaultPriorityMethod: 'getPriority')]
+        #[AutowireIterator(tag: 'monitoring.authorizer')]
         private iterable $authorizers,
         /** @var Reporter[] $reporters */
-        #[AutowireIterator(tag: 'monitoring.reporter', defaultPriorityMethod: 'getPriority')]
+        #[AutowireIterator(tag: 'monitoring.reporter')]
         private iterable $reporters,
         private MonitoringExecutionHandler $executionHandler,
         private MonitoringCacheManager $cacheManager,

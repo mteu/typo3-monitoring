@@ -21,9 +21,10 @@ use mteu\Monitoring\Configuration\MonitoringConfiguration;
 use mteu\Monitoring\Configuration\Reporter\EmailReporterConfiguration;
 use mteu\Monitoring\Reporter\EmailReporter;
 use mteu\Monitoring\Reporter\Reporter;
+use mteu\Monitoring\Reporter\ReportersByPriority;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
-use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use TYPO3\CMS\Backend\Attribute\AsController;
 use TYPO3\CMS\Backend\Module\ModuleProvider;
 use TYPO3\CMS\Backend\Routing\UriBuilder;
@@ -56,7 +57,7 @@ final readonly class ReporterController extends AbstractSubModuleController
         UriBuilder $uriBuilder,
 
         /** @var Reporter[] $reporters */
-        #[AutowireIterator(tag: 'monitoring.reporter', defaultPriorityMethod: 'getPriority')]
+        #[Autowire(service: ReportersByPriority::class)]
         private iterable $reporters,
         private MonitoringConfiguration $monitoringConfiguration,
     ) {

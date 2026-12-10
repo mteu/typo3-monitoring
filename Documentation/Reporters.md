@@ -19,7 +19,10 @@ On each run the dispatcher:
    - `Reminder` — same failure set, reminder interval elapsed;
    - `Recovered` — status returned to healthy after an outage (one-off);
    - `None` — nothing to send (healthy, or throttled within the interval);
-3. fans the decision out to every active reporter whose **threshold** accepts it.
+3. fans the decision out to every active reporter whose **threshold** accepts it,
+   from the highest `getPriority()` to the lowest. The priority is read on
+   every run, so a changed value in the extension configuration takes effect
+   without rebuilding the DI container.
 
 State lives in a dedicated `typo3_monitoring_notification` cache that is
 deliberately outside the `system` cache group, so flushing system caches
@@ -126,3 +129,21 @@ final class MyReporter implements Reporter
 - Keep credentials out of extension configuration (use TYPO3's `MAIL`
   settings, the Webhooks module, secrets, …).
 - Pick the narrowest threshold that fits the channel to avoid noise.
+
+## Deprecations
+
+`Reporter::getPriority()` is deprecated as a static method since 1.1.0. In 2.0
+it becomes an instance method, so a reporter can read its priority from
+injected configuration instead of calling `GeneralUtility::makeInstance()`.
+
+In 1.x, keep the static method. PHP does not allow a static method to
+implement a non-static interface method, so removing `static` early breaks
+your reporter. When you upgrade to 2.0, remove the `static` keyword:
+
+```php
+// 1.x
+public static function getPriority(): int
+
+// 2.0
+public function getPriority(): int
+```
