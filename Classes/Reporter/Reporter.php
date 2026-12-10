@@ -50,6 +50,9 @@ interface Reporter
     /**
      * Reporters are dispatched in descending priority order. Read on every run, so the value may come from
      * extension configuration.
+     *
+     * @deprecated since 1.1.0, becomes an instance method in 2.0. Keep the static method until then. See
+     * "Deprecations" in Documentation/Reporters.md.
      */
     public static function getPriority(): int;
 }

@@ -106,3 +106,21 @@ final class CustomAuthorizer implements Authorizer
 Higher values are asked first. Authorizers with equal priority keep their
 registration order. The priority is read on every request, so a changed value
 in the extension configuration takes effect without rebuilding the DI container.
+
+## Deprecations
+
+`Authorizer::getPriority()` is deprecated as a static method since 1.1.0. In
+2.0 it becomes an instance method, so an authorizer can read its priority from
+injected configuration instead of calling `GeneralUtility::makeInstance()`.
+
+In 1.x, keep the static method. PHP does not allow a static method to
+implement a non-static interface method, so removing `static` early breaks
+your authorizer. When you upgrade to 2.0, remove the `static` keyword:
+
+```php
+// 1.x
+public static function getPriority(): int
+
+// 2.0
+public function getPriority(): int
+```
