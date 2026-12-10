@@ -1,0 +1,31 @@
+name: Docs
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'Documentation/**'
+      - '.github/workflows/docs.yaml'
+  pull_request:
+    branches:
+      - '**'
+    paths:
+      - 'Documentation/**'
+      - '.github/workflows/docs.yaml'
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    name: Render the manual
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+
+      # The same renderer docs.typo3.org uses. --minimal-test fails on every
+      # warning, such as a broken reference or a page outside every toctree.
+      - name: Render with render-guides
+        uses: docker://ghcr.io/typo3-documentation/render-guides:0.47.3
+        with:
+          args: --config=Documentation --no-progress --minimal-test
