@@ -19,9 +19,9 @@ jobs:
       matrix:
         include:
           - typo3-version: "13.4"
-            typo3-constraint: "^13.4.23"
+            typo3-constraint: "^13.4.40"
           - typo3-version: "14.3"
-            typo3-constraint: "^14.3.0"
+            typo3-constraint: "^14.3.12"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
