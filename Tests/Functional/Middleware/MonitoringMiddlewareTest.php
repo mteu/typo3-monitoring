@@ -21,6 +21,7 @@ use mteu\Monitoring\Authorization\Authorizer;
 use mteu\Monitoring\Configuration\Authorizer\AdminUserAuthorizerConfiguration;
 use mteu\Monitoring\Configuration\Authorizer\TokenAuthorizerConfiguration;
 use mteu\Monitoring\Configuration\MonitoringConfiguration;
+use mteu\Monitoring\Configuration\MonitoringConfigurationLoader;
 use mteu\Monitoring\Configuration\Reporter\EmailReporterConfiguration;
 use mteu\Monitoring\Configuration\Reporter\ReportDispatcherConfiguration;
 use mteu\Monitoring\Handler\MonitoringExecutionHandler;
@@ -155,13 +156,13 @@ final class MonitoringMiddlewareTest extends MonitoringFunctionalTestCase
         $middleware = new MonitoringMiddleware(
             [$provider],
             [$this->createAuthorizedAuthorizer()],
-            new MonitoringConfiguration(
+            new MonitoringConfigurationLoader(static fn(): MonitoringConfiguration => new MonitoringConfiguration(
                 new TokenAuthorizerConfiguration(),
                 new AdminUserAuthorizerConfiguration(),
                 new EmailReporterConfiguration(),
                 new ReportDispatcherConfiguration(),
                 '/health',
-            ),
+            )),
             new ResponseFactory(),
             new NullLogger(),
             $this->get(MonitoringExecutionHandler::class),

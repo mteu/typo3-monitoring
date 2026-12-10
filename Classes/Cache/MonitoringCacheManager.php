@@ -17,7 +17,8 @@ declare(strict_types=1);
 
 namespace mteu\Monitoring\Cache;
 
-use mteu\Monitoring\Configuration\MonitoringConfiguration;
+use mteu\Monitoring\Configuration\Exception\InvalidMonitoringConfigurationException;
+use mteu\Monitoring\Configuration\MonitoringConfigurationLoader;
 use mteu\Monitoring\Result\CachedMonitoringResult;
 use mteu\Monitoring\Result\Result;
 use TYPO3\CMS\Core\Cache\CacheManager;
@@ -41,7 +42,7 @@ final readonly class MonitoringCacheManager
 
     public function __construct(
         private CacheManager $cacheManager,
-        private ?MonitoringConfiguration $configuration = null,
+        private ?MonitoringConfigurationLoader $configurationLoader = null,
     ) {}
 
     /**
@@ -98,6 +99,7 @@ final readonly class MonitoringCacheManager
 
     /**
      * @param string[] $cacheTags Optional cache tags for invalidation
+     * @throws InvalidMonitoringConfigurationException
      * @throws \DateInvalidTimeZoneException
      * @throws \DateMalformedStringException
      */
@@ -131,13 +133,16 @@ final readonly class MonitoringCacheManager
         }
     }
 
+    /**
+     * @throws InvalidMonitoringConfigurationException
+     */
     public function getCacheLifetime(): int
     {
-        if ($this->configuration === null) {
+        if ($this->configurationLoader === null) {
             return self::FALLBACK_LIFETIME;
         }
 
-        return $this->configuration->cacheDefaultLifetime;
+        return $this->configurationLoader->load()->cacheDefaultLifetime;
     }
 
     /**

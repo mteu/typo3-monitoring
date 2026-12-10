@@ -21,6 +21,7 @@ use mteu\Monitoring\Cache\MonitoringCacheManager;
 use mteu\Monitoring\Configuration\Authorizer\AdminUserAuthorizerConfiguration;
 use mteu\Monitoring\Configuration\Authorizer\TokenAuthorizerConfiguration;
 use mteu\Monitoring\Configuration\MonitoringConfiguration;
+use mteu\Monitoring\Configuration\MonitoringConfigurationLoader;
 use mteu\Monitoring\Configuration\Reporter\EmailReporterConfiguration;
 use mteu\Monitoring\Configuration\Reporter\ReportDispatcherConfiguration;
 use mteu\Monitoring\Result\CachedMonitoringResult;
@@ -136,7 +137,7 @@ final class MonitoringCacheManagerTest extends TestCase
     {
         $monitoringCacheManager = new MonitoringCacheManager(
             self::createStub(CacheManager::class),
-            $this->createConfiguration(cacheDefaultLifetime: 60),
+            new MonitoringConfigurationLoader(fn(): MonitoringConfiguration => $this->createConfiguration(cacheDefaultLifetime: 60)),
         );
 
         self::assertSame(60, $monitoringCacheManager->getCacheLifetime());
