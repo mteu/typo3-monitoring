@@ -838,7 +838,7 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
         $middleware = new MonitoringMiddleware(
             [$this->createHealthyProvider()],
             [$this->createThrowingAuthorizer(throwFromIsActive: false), $this->createAuthorizedAuthorizer()],
-            $this->configuration,
+            $this->createConfigurationLoader(),
             $this->responseFactory,
             $logger,
             $this->createExecutionHandler(),
@@ -871,7 +871,7 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
         $middleware = new MonitoringMiddleware(
             [$this->createHealthyProvider()],
             [$this->createThrowingAuthorizer(throwFromIsActive: true), $this->createAuthorizedAuthorizer()],
-            $this->configuration,
+            $this->createConfigurationLoader(),
             $this->responseFactory,
             $logger,
             $this->createExecutionHandler(),
@@ -895,7 +895,7 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
         $middleware = new MonitoringMiddleware(
             [$this->createHealthyProvider()],
             [$this->createThrowingAuthorizer(throwFromIsActive: false)],
-            $this->configuration,
+            $this->createConfigurationLoader(),
             $this->responseFactory,
             new CollectingLogger(),
             $this->createExecutionHandler(),
