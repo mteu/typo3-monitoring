@@ -23,6 +23,12 @@ parameters:
 		modern: false
 		symfony: false
 
+	shipmonkRules:
+		forbidCheckedExceptionInCallable:
+			allowedCheckedExceptionCallables:
+				# load() maps every exception the configuration closure throws to InvalidMonitoringConfigurationException.
+				'mteu\Monitoring\Configuration\MonitoringConfigurationLoader::__construct': 0
+
 	ergebnis:
 		noExtends:
 			classesAllowedToBeExtended:

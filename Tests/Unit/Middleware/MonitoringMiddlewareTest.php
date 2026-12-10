@@ -956,9 +956,7 @@ final class MonitoringMiddlewareTest extends Framework\TestCase
 
     private function createConfigurationLoader(): MonitoringConfigurationLoader
     {
-        $configuration = $this->configuration;
-
-        return new MonitoringConfigurationLoader(static fn(): MonitoringConfiguration => $configuration);
+        return new MonitoringConfigurationLoader(fn(): MonitoringConfiguration => $this->configuration);
     }
 
     private function createRequestMock(string $path, string $scheme = 'https'): ServerRequestInterface
