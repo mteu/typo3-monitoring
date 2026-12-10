@@ -35,19 +35,19 @@ final class ReportersByPriorityTest extends TestCase
     #[Test]
     public function iteratesReportersFromHighestToLowestPriority(): void
     {
-        $low = new class () extends ReporterStub {
+        $low = new class extends ReporterStub {
             public static function getPriority(): int
             {
                 return -100;
             }
         };
-        $high = new class () extends ReporterStub {
+        $high = new class extends ReporterStub {
             public static function getPriority(): int
             {
                 return 100;
             }
         };
-        $neutral = new class () extends ReporterStub {
+        $neutral = new class extends ReporterStub {
             public static function getPriority(): int
             {
                 return 0;
@@ -56,19 +56,19 @@ final class ReportersByPriorityTest extends TestCase
 
         $subject = new ReportersByPriority([$low, $high, $neutral]);
 
-        self::assertSame([$high, $neutral, $low], iterator_to_array($subject));
+        self::assertSame([$high, $neutral, $low], $subject->getIterator()->getArrayCopy());
     }
 
     #[Test]
     public function keepsRegistrationOrderForEqualPriorities(): void
     {
-        $first = new class () extends ReporterStub {
+        $first = new class extends ReporterStub {
             public static function getPriority(): int
             {
                 return 5;
             }
         };
-        $second = new class () extends ReporterStub {
+        $second = new class extends ReporterStub {
             public static function getPriority(): int
             {
                 return 5;
@@ -77,13 +77,13 @@ final class ReportersByPriorityTest extends TestCase
 
         $subject = new ReportersByPriority([$first, $second]);
 
-        self::assertSame([$first, $second], iterator_to_array($subject));
+        self::assertSame([$first, $second], $subject->getIterator()->getArrayCopy());
     }
 
     #[Test]
     public function acceptsGeneratorsAndRenumbersKeys(): void
     {
-        $reporter = new class () extends ReporterStub {
+        $reporter = new class extends ReporterStub {
             public static function getPriority(): int
             {
                 return 0;
@@ -95,12 +95,12 @@ final class ReportersByPriorityTest extends TestCase
 
         $subject = new ReportersByPriority($generator);
 
-        self::assertSame([0 => $reporter], iterator_to_array($subject));
+        self::assertSame([0 => $reporter], $subject->getIterator()->getArrayCopy());
     }
 
     #[Test]
     public function iteratesNothingWithoutReporters(): void
     {
-        self::assertSame([], iterator_to_array(new ReportersByPriority([])));
+        self::assertSame([], (new ReportersByPriority([]))->getIterator()->getArrayCopy());
     }
 }

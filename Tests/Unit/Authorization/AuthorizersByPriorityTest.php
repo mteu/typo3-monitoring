@@ -35,19 +35,19 @@ final class AuthorizersByPriorityTest extends TestCase
     #[Test]
     public function iteratesAuthorizersFromHighestToLowestPriority(): void
     {
-        $low = new class () extends AuthorizerStub {
+        $low = new class extends AuthorizerStub {
             public static function getPriority(): int
             {
                 return -100;
             }
         };
-        $high = new class () extends AuthorizerStub {
+        $high = new class extends AuthorizerStub {
             public static function getPriority(): int
             {
                 return 100;
             }
         };
-        $neutral = new class () extends AuthorizerStub {
+        $neutral = new class extends AuthorizerStub {
             public static function getPriority(): int
             {
                 return 0;
@@ -56,19 +56,19 @@ final class AuthorizersByPriorityTest extends TestCase
 
         $subject = new AuthorizersByPriority([$low, $high, $neutral]);
 
-        self::assertSame([$high, $neutral, $low], iterator_to_array($subject));
+        self::assertSame([$high, $neutral, $low], $subject->getIterator()->getArrayCopy());
     }
 
     #[Test]
     public function keepsRegistrationOrderForEqualPriorities(): void
     {
-        $first = new class () extends AuthorizerStub {
+        $first = new class extends AuthorizerStub {
             public static function getPriority(): int
             {
                 return 5;
             }
         };
-        $second = new class () extends AuthorizerStub {
+        $second = new class extends AuthorizerStub {
             public static function getPriority(): int
             {
                 return 5;
@@ -77,13 +77,13 @@ final class AuthorizersByPriorityTest extends TestCase
 
         $subject = new AuthorizersByPriority([$first, $second]);
 
-        self::assertSame([$first, $second], iterator_to_array($subject));
+        self::assertSame([$first, $second], $subject->getIterator()->getArrayCopy());
     }
 
     #[Test]
     public function acceptsGeneratorsAndRenumbersKeys(): void
     {
-        $authorizer = new class () extends AuthorizerStub {
+        $authorizer = new class extends AuthorizerStub {
             public static function getPriority(): int
             {
                 return 0;
@@ -95,12 +95,12 @@ final class AuthorizersByPriorityTest extends TestCase
 
         $subject = new AuthorizersByPriority($generator);
 
-        self::assertSame([0 => $authorizer], iterator_to_array($subject));
+        self::assertSame([0 => $authorizer], $subject->getIterator()->getArrayCopy());
     }
 
     #[Test]
     public function iteratesNothingWithoutAuthorizers(): void
     {
-        self::assertSame([], iterator_to_array(new AuthorizersByPriority([])));
+        self::assertSame([], (new AuthorizersByPriority([]))->getIterator()->getArrayCopy());
     }
 }

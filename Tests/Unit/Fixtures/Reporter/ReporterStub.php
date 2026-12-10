@@ -31,22 +31,22 @@ use mteu\Monitoring\Reporter\ReportThreshold;
  */
 abstract class ReporterStub implements Reporter
 {
-    public function isActive(): bool
+    final public function isActive(): bool
     {
         return true;
     }
 
-    public function getThreshold(): ReportThreshold
+    final public function getThreshold(): ReportThreshold
     {
         return ReportThreshold::Unhealthy;
     }
 
-    public function report(ReportContext $context): bool
+    final public function report(ReportContext $context): bool
     {
         return true;
     }
 
-    public function getName(): string
+    final public function getName(): string
     {
         return 'ReporterStub';
     }

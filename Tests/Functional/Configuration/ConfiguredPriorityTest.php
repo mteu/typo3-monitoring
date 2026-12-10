@@ -41,36 +41,33 @@ use PHPUnit\Framework\Attributes\Test;
 #[CoversClass(EmailReporter::class)]
 final class ConfiguredPriorityTest extends MonitoringFunctionalTestCase
 {
-    protected function setUp(): void
-    {
-        $this->configurationToUseInTestInstance = array_replace_recursive(
-            $this->configurationToUseInTestInstance,
-            [
-                'EXTENSIONS' => [
-                    'monitoring' => [
-                        'authorizer' => [
-                            TokenAuthorizer::class => [
-                                'enabled' => false,
-                                'secret' => 'functional-test-secret',
-                                'priority' => 100,
-                            ],
-                            AdminUserAuthorizer::class => [
-                                'enabled' => false,
-                                'priority' => 50,
-                            ],
-                        ],
-                        'reporter' => [
-                            EmailReporter::class => [
-                                'priority' => 42,
-                            ],
-                        ],
+    protected array $configurationToUseInTestInstance = [
+        'SYS' => [
+            'caching' => [
+                'cacheConfigurations' => self::CACHE_CONFIGURATIONS,
+            ],
+        ],
+        'EXTENSIONS' => [
+            'monitoring' => [
+                'authorizer' => [
+                    TokenAuthorizer::class => [
+                        'enabled' => false,
+                        'secret' => 'functional-test-secret',
+                        'priority' => 100,
+                    ],
+                    AdminUserAuthorizer::class => [
+                        'enabled' => false,
+                        'priority' => 50,
+                    ],
+                ],
+                'reporter' => [
+                    EmailReporter::class => [
+                        'priority' => 42,
                     ],
                 ],
             ],
-        );
-
-        parent::setUp();
-    }
+        ],
+    ];
 
     #[Test]
     public function authorizersReadTheirConfiguredPriority(): void
@@ -90,7 +87,7 @@ final class ConfiguredPriorityTest extends MonitoringFunctionalTestCase
     {
         $order = array_map(
             static fn(Authorizer $authorizer): string => $authorizer::class,
-            iterator_to_array($this->get(AuthorizersByPriority::class)),
+            $this->get(AuthorizersByPriority::class)->getIterator()->getArrayCopy(),
         );
 
         self::assertSame([TokenAuthorizer::class, AdminUserAuthorizer::class], $order);

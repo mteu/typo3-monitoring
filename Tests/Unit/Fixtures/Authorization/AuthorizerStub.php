@@ -30,17 +30,17 @@ use Psr\Http\Message\ServerRequestInterface;
  */
 abstract class AuthorizerStub implements Authorizer
 {
-    public function isActive(): bool
+    final public function isActive(): bool
     {
         return true;
     }
 
-    public function isAuthorized(ServerRequestInterface $request): bool
+    final public function isAuthorized(ServerRequestInterface $request): bool
     {
         return false;
     }
 
-    public function getDescription(): string
+    final public function getDescription(): string
     {
         return static::class;
     }

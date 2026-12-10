@@ -35,6 +35,8 @@ parameters:
 				- mteu\Monitoring\Backend\Controller\AbstractSubModuleController
 				- mteu\Monitoring\Tests\Functional\MonitoringFunctionalTestCase
 				- mteu\Monitoring\Tests\Unit\MonitoringTestCase
+				- mteu\Monitoring\Tests\Unit\Fixtures\Authorization\AuthorizerStub
+				- mteu\Monitoring\Tests\Unit\Fixtures\Reporter\ReporterStub
 				- mteu\Monitoring\Tests\Functional\Provider\Scheduler\SchedulerProviderFunctionalTestCase
 
 	ignoreErrors:

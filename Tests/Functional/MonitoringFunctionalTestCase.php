@@ -31,6 +31,21 @@ use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
  */
 abstract class MonitoringFunctionalTestCase extends FunctionalTestCase
 {
+    protected const array CACHE_CONFIGURATIONS = [
+        'typo3_monitoring' => [
+            'frontend' => 'TYPO3\\CMS\\Core\\Cache\\Frontend\\VariableFrontend',
+            'backend' => 'TYPO3\\CMS\\Core\\Cache\\Backend\\Typo3DatabaseBackend',
+            'options' => [],
+            'groups' => ['system'],
+        ],
+        'typo3_monitoring_notification' => [
+            'frontend' => 'TYPO3\\CMS\\Core\\Cache\\Frontend\\VariableFrontend',
+            'backend' => 'TYPO3\\CMS\\Core\\Cache\\Backend\\Typo3DatabaseBackend',
+            'options' => [],
+            'groups' => [],
+        ],
+    ];
+
     protected array $testExtensionsToLoad = [
         'monitoring',
         'typed_extconf',
@@ -39,20 +54,7 @@ abstract class MonitoringFunctionalTestCase extends FunctionalTestCase
     protected array $configurationToUseInTestInstance = [
         'SYS' => [
             'caching' => [
-                'cacheConfigurations' => [
-                    'typo3_monitoring' => [
-                        'frontend' => 'TYPO3\\CMS\\Core\\Cache\\Frontend\\VariableFrontend',
-                        'backend' => 'TYPO3\\CMS\\Core\\Cache\\Backend\\Typo3DatabaseBackend',
-                        'options' => [],
-                        'groups' => ['system'],
-                    ],
-                    'typo3_monitoring_notification' => [
-                        'frontend' => 'TYPO3\\CMS\\Core\\Cache\\Frontend\\VariableFrontend',
-                        'backend' => 'TYPO3\\CMS\\Core\\Cache\\Backend\\Typo3DatabaseBackend',
-                        'options' => [],
-                        'groups' => [],
-                    ],
-                ],
+                'cacheConfigurations' => self::CACHE_CONFIGURATIONS,
             ],
         ],
     ];
