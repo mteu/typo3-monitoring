@@ -20,7 +20,9 @@ namespace mteu\Monitoring\Tests\Functional\Handler;
 use mteu\Monitoring\Cache\MonitoringCacheManager;
 use mteu\Monitoring\Handler\MonitoringExecutionHandler;
 use mteu\Monitoring\Handler\ProviderExecutionOutcome;
+use mteu\Monitoring\Provider\CacheableMonitoringProvider;
 use mteu\Monitoring\Result\MonitoringResult;
+use mteu\Monitoring\Result\Result;
 use mteu\Monitoring\Result\Status;
 use mteu\Monitoring\Tests\Functional\Fixtures\CacheableProvider;
 use mteu\Monitoring\Tests\Functional\Fixtures\ConfigurableProvider;
@@ -208,6 +210,64 @@ final class MonitoringExecutionHandlerTest extends MonitoringFunctionalTestCase
         self::assertCount(1, $errors);
         self::assertSame('throwing-provider', $errors[0]['context']['provider'] ?? null);
         self::assertSame('Provider exploded during execution', $errors[0]['context']['exception'] ?? null);
+    }
+
+    #[Test]
+    public function cacheExpiryOfAProviderWhoseCacheKeyThrowsIsUnknownAndLogged(): void
+    {
+        $provider = new class () implements CacheableMonitoringProvider {
+            public function getName(): string
+            {
+                return 'broken-key-provider';
+            }
+
+            public function getDescription(): string
+            {
+                return '';
+            }
+
+            public function isActive(): bool
+            {
+                return true;
+            }
+
+            public function isEnabled(): bool
+            {
+                return true;
+            }
+
+            public function execute(): Result
+            {
+                return new MonitoringResult('broken-key-provider', Status::Healthy);
+            }
+
+            public function getCacheKey(): string
+            {
+                throw new \RuntimeException('cache key needs a site', 1783100002);
+            }
+
+            public function getCacheLifetime(): int
+            {
+                return 900;
+            }
+        };
+        $logger = new CollectingLogger();
+
+        $expiresAt = (new MonitoringExecutionHandler($this->cacheManager, $logger))->findCacheExpirationTime($provider);
+
+        self::assertNull($expiresAt);
+        self::assertSame(
+            [[
+                'level' => LogLevel::WARNING,
+                'message' => 'Monitoring provider threw while building its cache key',
+                'context' => [
+                    'provider' => $provider::class,
+                    'exceptionClass' => \RuntimeException::class,
+                    'exception' => 'cache key needs a site',
+                ],
+            ]],
+            $logger->records(),
+        );
     }
 
     #[Test]

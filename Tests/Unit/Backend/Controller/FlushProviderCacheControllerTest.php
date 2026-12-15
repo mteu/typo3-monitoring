@@ -20,6 +20,7 @@ namespace mteu\Monitoring\Tests\Unit\Backend\Controller;
 use mteu\Monitoring\Backend\Controller\FlushProviderCacheController;
 use mteu\Monitoring\Cache\MonitoringCacheManager;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use mteu\Monitoring\Tests\Unit\Fixtures\Language\XliffLanguageServiceFactoryTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -28,6 +29,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\UriInterface;
 use TYPO3\CMS\Backend\Routing\UriBuilder;
+use TYPO3\CMS\Core\Authentication\AbstractUserAuthentication;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\Cache\Exception\NoSuchCacheException;
@@ -57,6 +59,8 @@ use TYPO3\CMS\Core\Type\ContextualFeedbackSeverity;
 #[AllowMockObjectsWithoutExpectations]
 final class FlushProviderCacheControllerTest extends TestCase
 {
+    use XliffLanguageServiceFactoryTrait;
+
     private CacheManager&MockObject $coreCacheManager;
     private FlashMessageQueue&MockObject $flashMessageQueue;
     private FlashMessageService&Stub $flashMessageService;
@@ -75,11 +79,7 @@ final class FlushProviderCacheControllerTest extends TestCase
             ->method('getMessageQueueByIdentifier')
             ->willReturn($this->flashMessageQueue);
 
-        $languageService = self::createStub(LanguageService::class);
-        // Echo the LLL key so flash assertions can match on it.
-        $languageService->method('sL')->willReturnArgument(0);
-        $this->languageServiceFactory = self::createStub(LanguageServiceFactory::class);
-        $this->languageServiceFactory->method('createFromUserPreferences')->willReturn($languageService);
+        $this->languageServiceFactory = $this->createEnglishLanguageServiceFactory();
 
         $uri = self::createStub(UriInterface::class);
         $uri->method('__toString')->willReturn('/typo3/module/site/monitoring');
@@ -118,12 +118,12 @@ final class FlushProviderCacheControllerTest extends TestCase
         );
     }
 
-    private function createController(): FlushProviderCacheController
+    private function createController(?LanguageServiceFactory $languageServiceFactory = null): FlushProviderCacheController
     {
         return new FlushProviderCacheController(
             cacheManager: new MonitoringCacheManager($this->coreCacheManager),
             flashMessageService: $this->flashMessageService,
-            languageServiceFactory: $this->languageServiceFactory,
+            languageServiceFactory: $languageServiceFactory ?? $this->languageServiceFactory,
             uriBuilder: $this->uriBuilder,
             formProtectionFactory: $this->formProtectionFactory,
         );
@@ -159,14 +159,15 @@ final class FlushProviderCacheControllerTest extends TestCase
         $GLOBALS['BE_USER'] = $this->createBackendUser(isSystemMaintainer: false);
 
         // The authorization gate must short-circuit ahead of the cache; the distinct
-        // "flush.forbidden" flash (vs. "flush.csrf") proves the CSRF branch was not reached.
+        // forbidden flash (vs. the CSRF one) proves the CSRF branch was not reached.
         $this->coreCacheManager->expects(self::never())->method('getCache');
         $this->flashMessageQueue
             ->expects(self::once())
             ->method('addMessage')
             ->with(self::callback(static fn(FlashMessage $m): bool =>
                 $m->getSeverity() === ContextualFeedbackSeverity::ERROR
-                && str_contains($m->getTitle(), 'flush.forbidden')
+                && $m->getTitle() === 'Cache Flush Forbidden'
+                && $m->getMessage() === 'You are not permitted to flush the monitoring provider cache.'
                 && $m->isSessionMessage()));
 
         $response = ($this->createController())(
@@ -190,7 +191,8 @@ final class FlushProviderCacheControllerTest extends TestCase
             ->method('addMessage')
             ->with(self::callback(static fn(FlashMessage $m): bool =>
                 $m->getSeverity() === ContextualFeedbackSeverity::ERROR
-                && str_contains($m->getTitle(), 'flush.forbidden')
+                && $m->getTitle() === 'Cache Flush Forbidden'
+                && $m->getMessage() === 'You are not permitted to flush the monitoring provider cache.'
                 && $m->isSessionMessage()));
 
         $response = ($this->createController())(
@@ -204,6 +206,30 @@ final class FlushProviderCacheControllerTest extends TestCase
     }
 
     #[Test]
+    public function flashMessageIsWrittenInTheBackendUsersLanguage(): void
+    {
+        $backendUser = $this->createBackendUser(isSystemMaintainer: true);
+        $GLOBALS['BE_USER'] = $backendUser;
+        $userLanguage = self::createStub(LanguageService::class);
+        $userLanguage->method('sL')->willReturn('Deutsch');
+        $defaultLanguage = self::createStub(LanguageService::class);
+        $defaultLanguage->method('sL')->willReturn('English');
+        $languageServiceFactory = self::createStub(LanguageServiceFactory::class);
+        $languageServiceFactory->method('createFromUserPreferences')->willReturnCallback(
+            static fn(?AbstractUserAuthentication $user): LanguageService => $user === $backendUser ? $userLanguage : $defaultLanguage,
+        );
+
+        $this->flashMessageQueue
+            ->expects(self::once())
+            ->method('addMessage')
+            ->with(self::callback(static fn(FlashMessage $m): bool => $m->getTitle() === 'Deutsch' && $m->getMessage() === 'Deutsch'));
+
+        ($this->createController($languageServiceFactory))(
+            $this->createPostRequest(['providerClass' => 'Vendor\\SomeProvider', 'formToken' => 'invalid']),
+        );
+    }
+
+    #[Test]
     public function rejectsInvalidCsrfTokenWithoutTouchingCache(): void
     {
         $this->acceptOnlyTokenIssuedFor('Vendor\\SomeProvider');
@@ -214,7 +240,8 @@ final class FlushProviderCacheControllerTest extends TestCase
             ->method('addMessage')
             ->with(self::callback(static fn(FlashMessage $m): bool =>
                 $m->getSeverity() === ContextualFeedbackSeverity::ERROR
-                && str_contains($m->getTitle(), 'flush.csrf')
+                && $m->getTitle() === 'Cache Flush Rejected'
+                && $m->getMessage() === 'The cache flush request could not be verified. Please retry from the monitoring module.'
                 && $m->isSessionMessage()));
 
         $response = ($this->createController())(
@@ -237,7 +264,8 @@ final class FlushProviderCacheControllerTest extends TestCase
             ->expects(self::once())
             ->method('addMessage')
             ->with(self::callback(static fn(FlashMessage $m): bool =>
-                str_contains($m->getTitle(), 'flush.csrf')
+                $m->getTitle() === 'Cache Flush Rejected'
+                && $m->getMessage() === 'The cache flush request could not be verified. Please retry from the monitoring module.'
                 && $m->isSessionMessage()));
 
         ($this->createController())(
@@ -262,7 +290,8 @@ final class FlushProviderCacheControllerTest extends TestCase
             ->method('addMessage')
             ->with(self::callback(static fn(FlashMessage $m): bool =>
                 $m->getSeverity() === ContextualFeedbackSeverity::ERROR
-                && str_contains($m->getTitle(), 'flush.csrf')
+                && $m->getTitle() === 'Cache Flush Rejected'
+                && $m->getMessage() === 'The cache flush request could not be verified. Please retry from the monitoring module.'
                 && $m->isSessionMessage()));
 
         ($this->createController())(
@@ -290,7 +319,8 @@ final class FlushProviderCacheControllerTest extends TestCase
             ->method('addMessage')
             ->with(self::callback(static fn(FlashMessage $m): bool =>
                 $m->getSeverity() === ContextualFeedbackSeverity::OK
-                && str_contains($m->getTitle(), 'flush.success')
+                && $m->getTitle() === 'Cache Flushed'
+                && $m->getMessage() === 'Cache for provider "Vendor\\SomeProvider" has been flushed successfully.'
                 && $m->isSessionMessage()));
 
         ($this->createController())(
@@ -316,8 +346,8 @@ final class FlushProviderCacheControllerTest extends TestCase
             ->method('addMessage')
             ->with(self::callback(static fn(FlashMessage $m): bool =>
                 $m->getSeverity() === ContextualFeedbackSeverity::ERROR
-                && str_contains($m->getTitle(), 'flush.error')
-                && !str_contains($m->getTitle(), 'flush.csrf')
+                && $m->getTitle() === 'Cache Flush Failed'
+                && $m->getMessage() === 'Failed to flush cache for provider "Vendor\\SomeProvider".'
                 && $m->isSessionMessage()));
 
         ($this->createController())(

@@ -117,9 +117,11 @@ final class ReportCommandTest extends TestCase
         $exitCode = $tester->execute([]);
 
         self::assertSame(Command::FAILURE, $exitCode);
-        self::assertStringContainsString('No report dispatched', $tester->getDisplay());
-        self::assertStringContainsString('no active reporter', $tester->getDisplay());
-        self::assertStringNotContainsString('Dispatched: unhealthy status.', $tester->getDisplay());
+        self::assertSame(
+            'No report dispatched: a unhealthy notification was due but no active reporter delivered it. '
+            . 'Enable and configure at least one reporter (e.g. set an email recipient for the EmailReporter).' . PHP_EOL,
+            $tester->getDisplay(),
+        );
     }
 
     #[Test]
