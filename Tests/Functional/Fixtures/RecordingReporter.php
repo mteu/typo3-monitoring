@@ -17,6 +17,7 @@ declare(strict_types=1);
 
 namespace mteu\Monitoring\Tests\Functional\Fixtures;
 
+use mteu\Monitoring\Reporter\NotificationDecision;
 use mteu\Monitoring\Reporter\ReportContext;
 use mteu\Monitoring\Reporter\Reporter;
 use mteu\Monitoring\Reporter\ReportThreshold;
@@ -61,6 +62,14 @@ final class RecordingReporter implements Reporter
     public function receivedCount(): int
     {
         return count($this->received);
+    }
+
+    /**
+     * @return list<NotificationDecision>
+     */
+    public function receivedDecisions(): array
+    {
+        return array_map(static fn(ReportContext $context): NotificationDecision => $context->decision, $this->received);
     }
 
     public function getName(): string
