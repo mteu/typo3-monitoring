@@ -95,8 +95,13 @@ composer sca
 #### Mutation Testing
 Mutation testing uses [Infection](https://infection.github.io/) together with
 PHPStan: a mutant that PHPStan rejects counts as killed and its tests are skipped.
-The unit test suite (`Tests/Mutation/phpunit.xml`) drives the run, configured in
-`infection.json5`.
+The unit and functional test suites drive the run together (`Tests/Mutation/phpunit.xml`),
+configured in `infection.json5`. Both run under the functional bootstrap on an in-memory
+SQLite database, so no database server is needed.
+
+Infection runs mutants in parallel. Each process gets its own TYPO3 test instance
+through the `TEST_TOKEN` variable (see `MonitoringFunctionalTestCase`). Without that,
+parallel processes delete each other's instance and report false kills.
 
 Infection is not a Composer dependency. Install the PHAR so `infection` is on your `PATH` (e.g. via
 [Phive](https://phar.io/): `phive install --global infection`), and enable a
@@ -113,6 +118,17 @@ composer test:mutation -- --git-diff-lines --git-diff-base=origin/main
 CI runs the full codebase on every push to `main` and only the changed lines
 on pull requests (`.github/workflows/mutation.yaml`). The run fails below the
 `minMsi` / `minCoveredMsi` thresholds in `infection.json5`.
+
+A surviving mutant is a question: which test would notice this change? Kill it
+with a test that asserts behaviour a user or client sees. If no test could ever
+tell the mutant apart from the original, it is equivalent. Remove the dead code
+where you can. Otherwise add it to the `mutators` ignore list in
+`infection.json5`, scoped to one method or one source line, with a comment on
+why it is equivalent.
+
+Backend module tests render the module as a logged-in system maintainer
+(`Tests/Functional/Backend/Controller/BackendModuleTestCase.php`) and assert on
+what the administrator reads, not on template variables.
 
 #### Complete Quality Check
 ```bash

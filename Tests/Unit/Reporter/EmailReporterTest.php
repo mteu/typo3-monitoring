@@ -338,14 +338,7 @@ final class EmailReporterTest extends TestCase
     #[Test]
     public function reportSkipsInvalidRecipientsAndSendsToValidOnes(): void
     {
-        $logger = $this->createMock(LoggerInterface::class);
-        $logger
-            ->expects(self::once())
-            ->method('warning')
-            ->with(
-                'EmailReporter skipping invalid recipient address',
-                self::callback(static fn(array $context): bool => $context['recipient'] === 'broken@@example'),
-            );
+        $logger = new CollectingLogger();
 
         $message = null;
         $mailer = self::createStub(MailerInterface::class);
@@ -371,6 +364,7 @@ final class EmailReporterTest extends TestCase
             ['ops@example.com'],
             array_map(static fn(Address $address) => $address->getAddress(), $message->getTo()),
         );
+        self::assertInvalidAddressWasLogged($logger, 'EmailReporter skipping invalid recipient address', 'recipient');
     }
 
     #[Test]
@@ -395,14 +389,7 @@ final class EmailReporterTest extends TestCase
     #[Test]
     public function reportIgnoresInvalidSenderAddressAndStillSends(): void
     {
-        $logger = $this->createMock(LoggerInterface::class);
-        $logger
-            ->expects(self::once())
-            ->method('warning')
-            ->with(
-                'EmailReporter ignoring invalid sender address',
-                self::callback(static fn(array $context): bool => $context['sender'] === 'broken@@example'),
-            );
+        $logger = new CollectingLogger();
 
         $message = null;
         $mailer = self::createStub(MailerInterface::class);
@@ -426,6 +413,19 @@ final class EmailReporterTest extends TestCase
         self::assertTrue($reporter->report($this->unhealthyContext()));
         self::assertInstanceOf(Email::class, $message);
         self::assertSame([], $message->getFrom());
+        self::assertInvalidAddressWasLogged($logger, 'EmailReporter ignoring invalid sender address', 'sender');
+    }
+
+    private static function assertInvalidAddressWasLogged(CollectingLogger $logger, string $message, string $addressKey): void
+    {
+        $warnings = $logger->recordsWithLevel(LogLevel::WARNING);
+
+        self::assertCount(1, $warnings);
+        self::assertSame($message, $warnings[0]['message']);
+        self::assertSame([$addressKey, 'exception'], array_keys($warnings[0]['context']));
+        self::assertSame('broken@@example', $warnings[0]['context'][$addressKey]);
+        self::assertIsString($warnings[0]['context']['exception']);
+        self::assertStringContainsString('broken@@example', $warnings[0]['context']['exception']);
     }
 
     #[Test]

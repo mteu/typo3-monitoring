@@ -178,6 +178,16 @@ final class DoctrineSchedulerTaskRepositoryTest extends MonitoringFunctionalTest
         self::assertSame(sprintf('#%d (Stuck task)', $overdue), $sample[0]->getLabel());
     }
 
+    #[Test]
+    public function overdueTaskSampleRespectsTheLimit(): void
+    {
+        $this->createTask(['nextexecution' => self::OVERDUE_BEFORE - 100]);
+        $this->createTask(['nextexecution' => self::OVERDUE_BEFORE - 200]);
+        $this->createTask(['nextexecution' => self::OVERDUE_BEFORE - 300]);
+
+        self::assertCount(2, $this->repository->getOverdueTaskSample(self::OVERDUE_BEFORE, 2));
+    }
+
     /**
      * @return list<string>
      */

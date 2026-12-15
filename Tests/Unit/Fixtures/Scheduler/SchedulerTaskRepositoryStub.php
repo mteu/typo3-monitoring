@@ -29,8 +29,11 @@ use mteu\Monitoring\Provider\Scheduler\SchedulerTaskRepository;
 final readonly class SchedulerTaskRepositoryStub implements SchedulerTaskRepository
 {
     /**
+     * @param int $overdueCount overdue tasks counted regardless of the cutoff passed in
      * @param list<SchedulerTask> $failedSample
      * @param list<SchedulerTask> $overdueSample
+     * @param list<string> $failingQueries names of repository methods that throw instead of answering
+     * @param list<int> $nextExecutions next execution times of enabled tasks, counted as overdue when before the cutoff
      */
     public function __construct(
         private int $failedCount = 0,
@@ -38,35 +41,54 @@ final readonly class SchedulerTaskRepositoryStub implements SchedulerTaskReposit
         private array $failedSample = [],
         private array $overdueSample = [],
         private bool $hasRunningTask = false,
-        private bool $throwOnHasRunningTask = false,
+        private array $failingQueries = [],
+        private array $nextExecutions = [],
     ) {}
 
     public function countFailedTasks(): int
     {
+        $this->failIfConfigured(__FUNCTION__);
+
         return $this->failedCount;
     }
 
     public function countOverdueTasks(int $overdueBefore): int
     {
-        return $this->overdueCount;
+        $this->failIfConfigured(__FUNCTION__);
+
+        $overdueByCutoff = array_filter(
+            $this->nextExecutions,
+            static fn(int $nextExecution): bool => $nextExecution > 0 && $nextExecution < $overdueBefore,
+        );
+
+        return $this->overdueCount + count($overdueByCutoff);
     }
 
     public function hasRunningTask(): bool
     {
-        if ($this->throwOnHasRunningTask) {
-            throw new \RuntimeException('Running-task query failed', 1783028166);
-        }
+        $this->failIfConfigured(__FUNCTION__);
 
         return $this->hasRunningTask;
     }
 
     public function getFailedTaskSample(int $limit): array
     {
+        $this->failIfConfigured(__FUNCTION__);
+
         return array_slice($this->failedSample, 0, $limit);
     }
 
     public function getOverdueTaskSample(int $overdueBefore, int $limit): array
     {
+        $this->failIfConfigured(__FUNCTION__);
+
         return array_slice($this->overdueSample, 0, $limit);
+    }
+
+    private function failIfConfigured(string $query): void
+    {
+        if (in_array($query, $this->failingQueries, true)) {
+            throw new \RuntimeException(sprintf('%s query failed', $query), 1783028166);
+        }
     }
 }

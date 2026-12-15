@@ -55,10 +55,10 @@ final class ReportCommand extends Command
         // A notification was due but no active reporter delivered it (e.g. the EmailReporter has no recipient configured).
         if ($result->isUndelivered()) {
             $output->writeln(sprintf(
-                '<error>No report dispatched: a %s notification was due but no active reporter '
+                '<error>No report dispatched: %s was due but no active reporter '
                 . 'delivered it. Enable and configure at least one reporter '
                 . '(e.g. set an email recipient for the EmailReporter).</error>',
-                strtolower($result->decision->name),
+                $this->describeDueNotification($result->decision),
             ));
 
             return Command::FAILURE;
@@ -72,5 +72,15 @@ final class ReportCommand extends Command
         });
 
         return Command::SUCCESS;
+    }
+
+    private function describeDueNotification(NotificationDecision $decision): string
+    {
+        return match ($decision) {
+            // An undelivered result always carries a decision that was due, so None only keeps the match exhaustive.
+            NotificationDecision::Unhealthy, NotificationDecision::None => 'an unhealthy status notification',
+            NotificationDecision::Reminder => 'a reminder for the ongoing unhealthy status',
+            NotificationDecision::Recovered => 'a recovery notice',
+        };
     }
 }

@@ -133,7 +133,7 @@ final class MonitoringCommand extends Command
     }
 
     /**
-     * @return array<class-string<MonitoringProvider>, ProviderExecutionOutcome>
+     * @return list<ProviderExecutionOutcome>
      */
     private function executeActiveProviders(bool $useCache): array
     {
@@ -141,7 +141,7 @@ final class MonitoringCommand extends Command
 
         foreach ($this->monitoringProviders as $provider) {
             if ($provider->isEnabled() && $provider->isActive()) {
-                $outcomes[$provider::class] = $this->executionHandler->executeProviderWithMetadata(
+                $outcomes[] = $this->executionHandler->executeProviderWithMetadata(
                     $provider,
                     $useCache,
                 );
@@ -152,14 +152,14 @@ final class MonitoringCommand extends Command
     }
 
     /**
-    * @param array<class-string<MonitoringProvider>, ProviderExecutionOutcome> $outcomes
-    */
+     * @param list<ProviderExecutionOutcome> $outcomes
+     */
     private function overallStatus(array $outcomes): Status
     {
         return Status::worst(
             ...array_map(
                 static fn(ProviderExecutionOutcome $outcome): Status => $outcome->result->getStatus(),
-                array_values($outcomes),
+                $outcomes,
             ),
         );
     }

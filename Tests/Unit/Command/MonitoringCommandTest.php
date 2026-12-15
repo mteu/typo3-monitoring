@@ -24,6 +24,7 @@ use mteu\Monitoring\Provider\MonitoringProvider;
 use mteu\Monitoring\Result\MonitoringResult;
 use mteu\Monitoring\Result\Status;
 use PHPUnit\Framework;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Log\NullLogger;
 use Symfony\Component\Console\Command\Command;
@@ -286,6 +287,71 @@ final class MonitoringCommandTest extends Framework\TestCase
         self::assertStringNotContainsString("\u{9B}", $display);
     }
 
+    /**
+     * @return \Generator<string, array{Status, string, string, int}>
+     */
+    public static function statusPresentationProvider(): \Generator
+    {
+        yield 'healthy' => [Status::Healthy, " ✅  \e[32mdatabase\e[39m", 'Monitoring status: OK', Command::SUCCESS];
+        yield 'degraded' => [Status::Degraded, " ⚠️  \e[33mdatabase\e[39m", 'Monitoring status: DEGRADED', Command::SUCCESS];
+        yield 'unhealthy' => [Status::Unhealthy, "🚨  \e[37;41mdatabase\e[39;49m", 'Monitoring status: FAILED', Command::FAILURE];
+    }
+
+    #[Test]
+    #[DataProvider('statusPresentationProvider')]
+    public function eachStatusIsShownWithItsOwnGlyphColourAndOverallLabel(
+        Status $status,
+        string $expectedLine,
+        string $expectedSummary,
+        int $expectedExitCode,
+    ): void {
+        $tester = new CommandTester(new MonitoringCommand(
+            [$this->createProviderWithStatus('database', $status)],
+            $this->createExecutionHandler(),
+        ));
+
+        $exitCode = $tester->execute([], ['decorated' => true]);
+
+        self::assertSame($expectedExitCode, $exitCode);
+        self::assertSame(
+            ['Checking Monitoring status', $expectedLine, $expectedSummary],
+            explode(PHP_EOL, trim($tester->getDisplay())),
+        );
+    }
+
+    #[Test]
+    public function twoProvidersOfTheSameClassAreBothCheckedAndReported(): void
+    {
+        $tester = new CommandTester(new MonitoringCommand(
+            [
+                $this->createProviderWithStatus('primary-db', Status::Unhealthy),
+                $this->createProviderWithStatus('replica-db', Status::Healthy),
+            ],
+            $this->createExecutionHandler(),
+        ));
+
+        $exitCode = $tester->execute([]);
+
+        self::assertSame(Command::FAILURE, $exitCode);
+        self::assertSame(
+            ['Checking Monitoring status', '🚨  primary-db', ' ✅  replica-db', 'Monitoring status: FAILED'],
+            explode(PHP_EOL, trim($tester->getDisplay())),
+        );
+    }
+
+    #[Test]
+    public function providerNameThatIsNotValidUtf8KeepsItsPrintableBytes(): void
+    {
+        $tester = new CommandTester(new MonitoringCommand(
+            [$this->createProviderWithStatus("legacy-\xE9-db\x9B31m", Status::Healthy)],
+            $this->createExecutionHandler(),
+        ));
+
+        $tester->execute([]);
+
+        self::assertStringContainsString(" ✅  legacy-\xE9-db31m" . PHP_EOL, $tester->getDisplay());
+    }
+
     private function createExecutionHandler(): MonitoringExecutionHandler
     {
         return new MonitoringExecutionHandler(new MonitoringCacheManager(new CacheManager()), new NullLogger());
@@ -326,6 +392,43 @@ final class MonitoringCommandTest extends Framework\TestCase
             public function execute(): MonitoringResult
             {
                 return new MonitoringResult($this->name, $this->healthy ? Status::Healthy : Status::Unhealthy);
+            }
+        };
+    }
+
+    private function createProviderWithStatus(string $name, Status $status): MonitoringProvider
+    {
+        return new readonly class ($name, $status) implements MonitoringProvider {
+            public function __construct(
+                private string $name,
+                private Status $status,
+            ) {}
+
+            public function getName(): string
+            {
+                assert($this->name !== '');
+
+                return $this->name;
+            }
+
+            public function getDescription(): string
+            {
+                return '';
+            }
+
+            public function isEnabled(): bool
+            {
+                return true;
+            }
+
+            public function isActive(): bool
+            {
+                return true;
+            }
+
+            public function execute(): MonitoringResult
+            {
+                return new MonitoringResult($this->name, $this->status);
             }
         };
     }

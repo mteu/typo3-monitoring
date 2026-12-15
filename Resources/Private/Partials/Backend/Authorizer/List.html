@@ -15,8 +15,8 @@
             <th></th>
         </thead>
         <tbody>
-            <f:for each="{authorizers}" as="authorizer" key="class" iteration="iterator">
-                <f:render partial="Backend/Authorizer/Item" arguments="{authorizer: authorizer, className: class, endpoint: endpoint}" />
+            <f:for each="{authorizers}" as="authorizer" iteration="iterator">
+                <f:render partial="Backend/Authorizer/Item" arguments="{authorizer: authorizer, className: authorizer.class, endpoint: endpoint}" />
             </f:for>
         </tbody>
     </table>

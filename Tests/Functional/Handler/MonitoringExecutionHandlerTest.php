@@ -26,14 +26,17 @@ use mteu\Monitoring\Result\Result;
 use mteu\Monitoring\Result\Status;
 use mteu\Monitoring\Tests\Functional\Fixtures\CacheableProvider;
 use mteu\Monitoring\Tests\Functional\Fixtures\ConfigurableProvider;
+use mteu\Monitoring\Tests\Functional\Fixtures\FixedKeyCacheableProvider;
 use mteu\Monitoring\Tests\Functional\Fixtures\NonCacheableProvider;
 use mteu\Monitoring\Tests\Functional\Fixtures\ShortCacheProvider;
 use mteu\Monitoring\Tests\Functional\Fixtures\ThrowingProvider;
 use mteu\Monitoring\Tests\Functional\MonitoringFunctionalTestCase;
+use mteu\Monitoring\Tests\Unit\Fixtures\Log\CollectingLogger;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Log\LogLevel;
 use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\Cache\Exception\NoSuchCacheException;
 
@@ -169,24 +172,113 @@ final class MonitoringExecutionHandlerTest extends MonitoringFunctionalTestCase
     }
 
     #[Test]
-    public function differentProvidersGenerateUniqueCacheKeys(): void
+    public function providersOfDifferentClassesWithTheSameHashedKeyDoNotShareACacheEntry(): void
     {
-        $provider1 = new CacheableProvider('provider-1');
-        $provider2 = new CacheableProvider('provider_1'); // Different but might collide after slugification
+        $sharedKey = 'shared key/outside the identifier pattern';
+        $healthy = new CacheableProvider($sharedKey);
+        $unhealthy = new FixedKeyCacheableProvider($sharedKey, 'unhealthy-provider', Status::Unhealthy);
 
-        // Execute both providers
-        $result1 = $this->executionHandler->executeProvider($provider1);
-        $result2 = $this->executionHandler->executeProvider($provider2);
+        $this->executionHandler->executeProviderWithMetadata($healthy);
+        $outcome = $this->executionHandler->executeProviderWithMetadata($unhealthy);
 
-        // Both should have executed (no cache collision)
-        self::assertSame(1, $provider1->getExecutionCount());
-        self::assertSame(1, $provider2->getExecutionCount());
+        self::assertFalse($outcome->fromCache, 'A different provider class must not read another provider\'s cache entry');
+        self::assertSame(Status::Unhealthy, $outcome->result->getStatus());
+    }
 
-        // Verify cache keys are different
-        $key1 = $provider1->getCacheKey();
-        $key2 = $provider2->getCacheKey();
+    #[Test]
+    public function differentHashedKeysOfTheSameProviderClassDoNotShareACacheEntry(): void
+    {
+        $first = new FixedKeyCacheableProvider('first key/outside the identifier pattern');
+        $second = new FixedKeyCacheableProvider('second key/outside the identifier pattern', status: Status::Unhealthy);
 
-        self::assertNotEquals($key1, $key2, 'Cache keys should be unique to prevent collisions');
+        $this->executionHandler->executeProviderWithMetadata($first);
+        $outcome = $this->executionHandler->executeProviderWithMetadata($second);
+
+        self::assertFalse($outcome->fromCache);
+        self::assertSame(Status::Unhealthy, $outcome->result->getStatus());
+    }
+
+    #[Test]
+    public function throwingProviderIsLoggedAsErrorWithItsName(): void
+    {
+        $logger = new CollectingLogger();
+        $executionHandler = new MonitoringExecutionHandler($this->cacheManager, $logger);
+
+        $executionHandler->executeProviderWithMetadata(new ThrowingProvider());
+
+        $errors = $logger->recordsWithLevel(LogLevel::ERROR);
+        self::assertCount(1, $errors);
+        self::assertSame('throwing-provider', $errors[0]['context']['provider'] ?? null);
+        self::assertSame('Provider exploded during execution', $errors[0]['context']['exception'] ?? null);
+    }
+
+    #[Test]
+    public function cacheExpiryOfAProviderWhoseCacheKeyThrowsIsUnknownAndLogged(): void
+    {
+        $provider = new class () implements CacheableMonitoringProvider {
+            public function getName(): string
+            {
+                return 'broken-key-provider';
+            }
+
+            public function getDescription(): string
+            {
+                return '';
+            }
+
+            public function isActive(): bool
+            {
+                return true;
+            }
+
+            public function isEnabled(): bool
+            {
+                return true;
+            }
+
+            public function execute(): Result
+            {
+                return new MonitoringResult('broken-key-provider', Status::Healthy);
+            }
+
+            public function getCacheKey(): string
+            {
+                throw new \RuntimeException('cache key needs a site', 1783100002);
+            }
+
+            public function getCacheLifetime(): int
+            {
+                return 900;
+            }
+        };
+        $logger = new CollectingLogger();
+
+        $expiresAt = (new MonitoringExecutionHandler($this->cacheManager, $logger))->findCacheExpirationTime($provider);
+
+        self::assertNull($expiresAt);
+        self::assertSame(
+            [[
+                'level' => LogLevel::WARNING,
+                'message' => 'Monitoring provider threw while building its cache key',
+                'context' => [
+                    'provider' => $provider::class,
+                    'exceptionClass' => \RuntimeException::class,
+                    'exception' => 'cache key needs a site',
+                ],
+            ]],
+            $logger->records(),
+        );
+    }
+
+    #[Test]
+    public function namespacedCacheKeyIsStoredUnderItsReadableIdentifier(): void
+    {
+        $this->executionHandler->executeProvider(new FixedKeyCacheableProvider('Vendor\\Extension\\HealthKey'));
+
+        self::assertNotNull(
+            $this->cacheManager->getCachedResult('Vendor_Extension_HealthKey'),
+            'Readable identifiers keep entries written by earlier versions reachable',
+        );
     }
 
     #[Test]
@@ -228,16 +320,43 @@ final class MonitoringExecutionHandlerTest extends MonitoringFunctionalTestCase
         self::assertFalse($outcome->fromCache);
     }
 
-    #[Test]
-    public function collectResultsSkipsInactiveAndDisabledProviders(): void
+    /**
+     * @return \Generator<string, array{bool, bool}>
+     */
+    public static function skippedProviderStateProvider(): \Generator
     {
-        $active = new ConfigurableProvider('active-provider');
-        $inactive = new ConfigurableProvider('inactive-provider', active: false);
+        yield 'enabled but inactive' => [true, false];
+        yield 'disabled but active' => [false, true];
+        yield 'disabled and inactive' => [false, false];
+    }
 
-        $results = $this->executionHandler->collectResults([$active, $inactive]);
+    #[Test]
+    #[DataProvider('skippedProviderStateProvider')]
+    public function collectResultsSkipsProviderUnlessEnabledAndActiveAndKeepsGoing(bool $enabled, bool $active): void
+    {
+        $skipped = new ConfigurableProvider('skipped-provider', active: $active, enabled: $enabled);
+        $executed = new ConfigurableProvider('executed-provider');
 
-        self::assertArrayHasKey('active-provider', $results);
-        self::assertArrayNotHasKey('inactive-provider', $results);
+        $results = $this->executionHandler->collectResults([$skipped, $executed]);
+
+        self::assertSame(['executed-provider'], array_keys($results));
+    }
+
+    #[Test]
+    public function collectResultsWarnsOnlyAboutDuplicateProviderNames(): void
+    {
+        $logger = new CollectingLogger();
+        $executionHandler = new MonitoringExecutionHandler($this->cacheManager, $logger);
+
+        $executionHandler->collectResults([
+            new ConfigurableProvider('unique-provider'),
+            new ConfigurableProvider('duplicate-provider'),
+            new ConfigurableProvider('duplicate-provider', healthy: false),
+        ]);
+
+        $warnings = $logger->recordsWithLevel(LogLevel::WARNING);
+        self::assertCount(1, $warnings);
+        self::assertSame('duplicate-provider', $warnings[0]['context']['provider'] ?? null);
     }
 
     #[Test]
@@ -264,44 +383,7 @@ final class MonitoringExecutionHandlerTest extends MonitoringFunctionalTestCase
     #[DataProvider('cacheKeyOutsideTheTypo3IdentifierPatternProvider')]
     public function cacheKeyOutsideTheTypo3IdentifierPatternIsCachedAndItsExpiryFound(string $cacheKey): void
     {
-        $provider = new class ($cacheKey) implements CacheableMonitoringProvider {
-            public function __construct(private readonly string $cacheKey) {}
-
-            public function getName(): string
-            {
-                return 'odd-cache-key-provider';
-            }
-
-            public function getDescription(): string
-            {
-                return 'Cacheable provider with a key TYPO3 would reject as identifier';
-            }
-
-            public function isEnabled(): bool
-            {
-                return true;
-            }
-
-            public function isActive(): bool
-            {
-                return true;
-            }
-
-            public function execute(): Result
-            {
-                return new MonitoringResult('odd-cache-key-provider', Status::Healthy);
-            }
-
-            public function getCacheKey(): string
-            {
-                return $this->cacheKey;
-            }
-
-            public function getCacheLifetime(): int
-            {
-                return 900;
-            }
-        };
+        $provider = new FixedKeyCacheableProvider($cacheKey);
 
         $first = $this->executionHandler->executeProviderWithMetadata($provider);
         $second = $this->executionHandler->executeProviderWithMetadata($provider);

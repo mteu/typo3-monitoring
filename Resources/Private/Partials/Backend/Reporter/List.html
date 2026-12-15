@@ -15,8 +15,8 @@
             <th><f:translate key="LLL:EXT:monitoring/Resources/Private/Language/locallang.be.xlf:table.header.additionalInformation" /></th>
         </thead>
         <tbody>
-            <f:for each="{reporters}" as="reporter" key="class" iteration="iterator">
-                <f:render partial="Backend/Reporter/Item" arguments="{reporter: reporter, className: class}" />
+            <f:for each="{reporters}" as="reporter" iteration="iterator">
+                <f:render partial="Backend/Reporter/Item" arguments="{reporter: reporter}" />
             </f:for>
         </tbody>
     </table>

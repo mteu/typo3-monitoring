@@ -27,6 +27,7 @@ use mteu\Monitoring\Tests\Unit\Fixtures\Log\CollectingLogger;
 use mteu\Monitoring\Tests\Unit\Fixtures\Scheduler\SchedulerHeartbeatStub;
 use mteu\Monitoring\Tests\Unit\Fixtures\Scheduler\SchedulerTaskRepositoryStub;
 use PHPUnit\Framework;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
@@ -35,7 +36,10 @@ use Symfony\Component\Clock\MockClock;
 use TYPO3\CMS\Backend\Routing\Exception\RouteNotFoundException;
 use TYPO3\CMS\Backend\Routing\Router;
 use TYPO3\CMS\Backend\Routing\UriBuilder as BackendUriBuilder;
+use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Http\Uri;
+use TYPO3\CMS\Core\Localization\LanguageService;
+use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
 
 /**
  * SchedulerProviderTest.
@@ -145,14 +149,14 @@ final class SchedulerProviderTest extends Framework\TestCase
     #[Test]
     public function heartbeatDegradesToUnhealthyWhenTheRunningTaskQueryThrows(): void
     {
-        $result = $this->createProvider(throwOnHasRunningTask: true)->execute();
+        $result = $this->createProvider(failingQueries: ['hasRunningTask'])->execute();
 
         $heartbeat = $result->getSubResults()[0];
         self::assertSame('Scheduler', $heartbeat->getName());
         self::assertSame(Status::Unhealthy, $heartbeat->getStatus());
         self::assertStringContainsString(\RuntimeException::class, (string)$heartbeat->getReason());
         self::assertStringNotContainsString(
-            'Running-task query failed',
+            'hasRunningTask query failed',
             (string)$heartbeat->getReason(),
             'Exception messages may carry secrets and must stay out of reasons, which reach emails',
         );
@@ -165,7 +169,7 @@ final class SchedulerProviderTest extends Framework\TestCase
     {
         $logger = new CollectingLogger();
 
-        $this->createProvider(throwOnHasRunningTask: true, logger: $logger)->execute();
+        $this->createProvider(failingQueries: ['hasRunningTask'], logger: $logger)->execute();
 
         $errors = $logger->recordsWithLevel(LogLevel::ERROR);
         self::assertCount(1, $errors);
@@ -174,7 +178,7 @@ final class SchedulerProviderTest extends Framework\TestCase
             [
                 'check' => 'Scheduler',
                 'exceptionClass' => \RuntimeException::class,
-                'exception' => 'Running-task query failed',
+                'exception' => 'hasRunningTask query failed',
             ],
             $errors[0]['context'],
         );
@@ -191,19 +195,187 @@ final class SchedulerProviderTest extends Framework\TestCase
         self::assertTrue($result->getSubResults()[0]->isHealthy());
     }
 
-    #[Test]
-    public function executeReportsUnhealthyWhenTasksFailed(): void
+    /**
+     * @return \Generator<string, array{int, int, int, string}>
+     */
+    public static function taskCountMessageProvider(): \Generator
     {
-        $result = $this->createProvider(failedCount: 3)->execute();
-        $failed = $result->getSubResults()[2];
-        self::assertStringContainsString('3 tasks', (string)$failed->getReason());
+        yield 'one failed task' => [1, 0, 2, '1 task reported an execution failure.'];
+        yield 'two failed tasks' => [2, 0, 2, '2 tasks reported an execution failure.'];
+        yield 'one overdue task' => [0, 1, 1, '1 task is overdue by more than 300 seconds.'];
+        yield 'two overdue tasks' => [0, 2, 1, '2 tasks are overdue by more than 300 seconds.'];
+    }
 
-        $result = $this->createProvider(failedCount: 1)->execute();
-        $failed = $result->getSubResults()[2];
-        self::assertStringContainsString('1 task', (string)$failed->getReason());
+    #[Test]
+    #[DataProvider('taskCountMessageProvider')]
+    public function taskCountMessageUsesSingularOnlyForExactlyOneTask(
+        int $failedCount,
+        int $overdueCount,
+        int $subResultIndex,
+        string $expectedReason,
+    ): void {
+        $result = $this->createProvider(failedCount: $failedCount, overdueCount: $overdueCount)->execute();
 
-        self::assertSame('Failed Tasks', $failed->getName());
-        self::assertFalse($failed->isHealthy());
+        $subResult = $result->getSubResults()[$subResultIndex];
+        self::assertFalse($subResult->isHealthy());
+        self::assertSame($expectedReason, $subResult->getReason());
+    }
+
+    /**
+     * @return \Generator<string, array{int, bool}>
+     */
+    public static function overdueGracePeriodProvider(): \Generator
+    {
+        yield 'due within the grace period' => [self::NOW - 299, true];
+        yield 'due exactly one grace period ago' => [self::NOW - 300, true];
+        yield 'due longer than the grace period ago' => [self::NOW - 301, false];
+    }
+
+    #[Test]
+    #[DataProvider('overdueGracePeriodProvider')]
+    public function taskCountsAsOverdueOnlyAfterTheConfiguredGracePeriod(int $nextExecution, bool $expectedHealthy): void
+    {
+        $result = $this->createProvider(nextExecutions: [$nextExecution])->execute();
+
+        self::assertSame($expectedHealthy, $result->getSubResults()[1]->isHealthy());
+    }
+
+    /**
+     * @return \Generator<string, array{int, string}>
+     */
+    public static function heartbeatAgeProvider(): \Generator
+    {
+        yield 'seconds' => [59, '59 seconds'];
+        yield 'one minute' => [61, '1 minute'];
+        yield 'just under an hour' => [3_540, '59 minutes'];
+        yield 'whole hours' => [7_200, '2 hours'];
+        yield 'hours and minutes' => [3_660, '1 hour and 1 minute'];
+        yield 'just under a day' => [82_800, '23 hours'];
+        yield 'one day' => [86_400, '1 day'];
+        yield 'day and hour' => [90_000, '1 day and 1 hour'];
+        yield 'days and hours' => [183_600, '2 days and 3 hours'];
+    }
+
+    #[Test]
+    #[DataProvider('heartbeatAgeProvider')]
+    public function staleHeartbeatReasonStatesTheAgeInTheLargestUnits(int $ageInSeconds, string $expectedAge): void
+    {
+        $result = $this->createProvider(
+            configuration: new SchedulerProviderConfiguration(heartbeatThreshold: 30),
+            lastRunEnd: self::NOW - $ageInSeconds,
+        )->execute();
+
+        self::assertStringStartsWith(
+            sprintf('Scheduler last ran %s ago (at ', $expectedAge),
+            (string)$result->getSubResults()[0]->getReason(),
+        );
+    }
+
+    /**
+     * @return \Generator<string, array{string, int, string}>
+     */
+    public static function failingCountQueryProvider(): \Generator
+    {
+        yield 'failed tasks' => ['countFailedTasks', 2, 'Failed Tasks'];
+        yield 'overdue tasks' => ['countOverdueTasks', 1, 'Overdue Tasks'];
+    }
+
+    #[Test]
+    #[DataProvider('failingCountQueryProvider')]
+    public function failingCountQueryMakesItsCheckUnhealthyWithoutLeakingTheMessage(
+        string $query,
+        int $subResultIndex,
+        string $checkName,
+    ): void {
+        $logger = new CollectingLogger();
+
+        $result = $this->createProvider(failingQueries: [$query], logger: $logger)->execute();
+
+        $subResult = $result->getSubResults()[$subResultIndex];
+        self::assertSame($checkName, $subResult->getName());
+        self::assertSame(Status::Unhealthy, $subResult->getStatus());
+        self::assertSame(
+            'Could not query scheduler tasks (RuntimeException). See the TYPO3 log for details.',
+            $subResult->getReason(),
+        );
+        self::assertSame($checkName, $logger->recordsWithLevel(LogLevel::ERROR)[0]['context']['check'] ?? null);
+    }
+
+    /**
+     * @return \Generator<string, array{string, int, int, int}>
+     */
+    public static function failingSampleQueryProvider(): \Generator
+    {
+        yield 'failed task sample' => ['getFailedTaskSample', 1, 0, 2];
+        yield 'overdue task sample' => ['getOverdueTaskSample', 0, 1, 1];
+    }
+
+    #[Test]
+    #[DataProvider('failingSampleQueryProvider')]
+    public function failingSampleQueryStillReportsTheCountAndLogsAWarning(
+        string $query,
+        int $failedCount,
+        int $overdueCount,
+        int $subResultIndex,
+    ): void {
+        $logger = new CollectingLogger();
+
+        $result = $this->createProvider(
+            failedCount: $failedCount,
+            overdueCount: $overdueCount,
+            failingQueries: [$query],
+            logger: $logger,
+        )->execute();
+
+        self::assertStringEndsWith('.', (string)$result->getSubResults()[$subResultIndex]->getReason());
+        $warnings = $logger->recordsWithLevel(LogLevel::WARNING);
+        self::assertCount(1, $warnings);
+        self::assertSame($query . ' query failed', $warnings[0]['context']['exception'] ?? null);
+    }
+
+    #[Test]
+    public function sampleListsEveryTaskAsListItems(): void
+    {
+        $result = $this->createProvider(
+            failedCount: 2,
+            failedSample: [new SchedulerTask(42, 'Import task'), new SchedulerTask(43, 'Export task')],
+        )->execute();
+
+        self::assertSame(
+            '2 tasks reported an execution failure:<ul><li>#42 (Import task)</li><li>#43 (Export task)</li></ul>',
+            $result->getSubResults()[2]->getReason(),
+        );
+    }
+
+    #[Test]
+    public function taskLabelQuotesAreEscapedForAttributeContexts(): void
+    {
+        $result = $this->createProvider(
+            failedCount: 1,
+            failedSample: [new SchedulerTask(42, 'Say "hi" & \'bye\'')],
+        )->execute();
+
+        self::assertStringContainsString(
+            'Say &quot;hi&quot; &amp; &apos;bye&apos;',
+            (string)$result->getSubResults()[2]->getReason(),
+        );
+    }
+
+    #[Test]
+    public function reasonsUseTheBackendUsersLanguage(): void
+    {
+        $GLOBALS['BE_USER'] = self::createStub(BackendUserAuthentication::class);
+
+        try {
+            $result = $this->createProvider(
+                failedCount: 1,
+                languageServiceFactory: $this->createLanguageServiceFactoryTaggingTheUser(),
+            )->execute();
+        } finally {
+            unset($GLOBALS['BE_USER']);
+        }
+
+        self::assertStringStartsWith('[user] ', (string)$result->getReason());
     }
 
     #[Test]
@@ -426,10 +598,17 @@ final class SchedulerProviderTest extends Framework\TestCase
     #[Test]
     public function buildEditLinkReturnsNullWhenNoRouteCanBeResolved(): void
     {
+        $logger = new CollectingLogger();
         $uriBuilder = self::createStub(BackendUriBuilder::class);
-        $uriBuilder->method('buildUriFromRoute')->willThrowException(new RouteNotFoundException());
+        $uriBuilder->method('buildUriFromRoute')->willThrowException(new RouteNotFoundException('no route'));
 
-        self::assertNull($this->createProviderWithRouting(hasSchedulerRoute: false, uriBuilder: $uriBuilder)->buildEditLink(42));
+        self::assertNull(
+            $this->createProviderWithRouting(hasSchedulerRoute: false, uriBuilder: $uriBuilder, logger: $logger)->buildEditLink(42),
+        );
+
+        $warnings = $logger->recordsWithLevel(LogLevel::WARNING);
+        self::assertCount(1, $warnings);
+        self::assertSame(['uid' => 42, 'exception' => 'no route'], $warnings[0]['context']);
     }
 
     #[Test]
@@ -459,6 +638,8 @@ final class SchedulerProviderTest extends Framework\TestCase
     /**
      * @param list<SchedulerTask> $overdueSample
      * @param list<SchedulerTask> $failedSample
+     * @param list<string> $failingQueries
+     * @param list<int> $nextExecutions
      */
     private function createProvider(
         ?SchedulerProviderConfiguration $configuration = null,
@@ -469,8 +650,10 @@ final class SchedulerProviderTest extends Framework\TestCase
         array $failedSample = [],
         ?string $taskLinkBaseUri = null,
         bool $hasRunningTask = false,
-        bool $throwOnHasRunningTask = false,
+        array $failingQueries = [],
+        array $nextExecutions = [],
         LoggerInterface $logger = new NullLogger(),
+        ?LanguageServiceFactory $languageServiceFactory = null,
     ): SchedulerProvider {
         return new SchedulerProvider(
             $configuration ?? new SchedulerProviderConfiguration(),
@@ -480,20 +663,22 @@ final class SchedulerProviderTest extends Framework\TestCase
                 failedSample: $failedSample,
                 overdueSample: $overdueSample,
                 hasRunningTask: $hasRunningTask,
-                throwOnHasRunningTask: $throwOnHasRunningTask,
+                failingQueries: $failingQueries,
+                nextExecutions: $nextExecutions,
             ),
             new SchedulerHeartbeatStub($lastRunEnd),
             new MockClock((new \DateTimeImmutable())->setTimestamp(self::NOW)),
             $logger,
             self::createStub(Router::class),
             $this->createUriBuilder($taskLinkBaseUri),
-            $this->createEnglishLanguageServiceFactory(),
+            $languageServiceFactory ?? $this->createEnglishLanguageServiceFactory(),
         );
     }
 
     private function createProviderWithRouting(
         bool $hasSchedulerRoute,
         BackendUriBuilder $uriBuilder,
+        LoggerInterface $logger = new NullLogger(),
     ): SchedulerProvider {
         $router = self::createStub(Router::class);
         $router->method('hasRoute')->willReturn($hasSchedulerRoute);
@@ -509,11 +694,26 @@ final class SchedulerProviderTest extends Framework\TestCase
             ),
             new SchedulerHeartbeatStub(self::NOW - 60),
             new MockClock((new \DateTimeImmutable())->setTimestamp(self::NOW)),
-            new NullLogger(),
+            $logger,
             $router,
             $uriBuilder,
             $this->createEnglishLanguageServiceFactory(),
         );
+    }
+
+    private function createLanguageServiceFactoryTaggingTheUser(): LanguageServiceFactory
+    {
+        $english = $this->createEnglishLanguageServiceFactory()->createFromUserPreferences(null);
+
+        $userLanguage = self::createStub(LanguageService::class);
+        $userLanguage->method('sL')->willReturnCallback(static fn(string $key): string => '[user] ' . $english->sL($key));
+
+        $factory = self::createStub(LanguageServiceFactory::class);
+        $factory->method('createFromUserPreferences')->willReturnCallback(
+            static fn(?BackendUserAuthentication $user): LanguageService => $user === null ? $english : $userLanguage,
+        );
+
+        return $factory;
     }
 
     private function createUriBuilder(?string $baseUri): BackendUriBuilder
