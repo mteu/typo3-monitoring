@@ -107,6 +107,17 @@ final class FlushProviderCacheControllerTest extends TestCase
         return $backendUser;
     }
 
+    private function acceptOnlyTokenIssuedFor(string $providerClass): void
+    {
+        $this->formProtection->method('validateToken')->willReturnCallback(
+            static fn(string $token, string $formName, string $action = '', string $formInstanceName = ''): bool =>
+                $token === 'valid'
+                && $formName === FlushProviderCacheController::CSRF_TOKEN_FORM_NAME
+                && $action === FlushProviderCacheController::CSRF_TOKEN_ACTION
+                && $formInstanceName === $providerClass,
+        );
+    }
+
     private function createController(): FlushProviderCacheController
     {
         return new FlushProviderCacheController(
@@ -155,7 +166,8 @@ final class FlushProviderCacheControllerTest extends TestCase
             ->method('addMessage')
             ->with(self::callback(static fn(FlashMessage $m): bool =>
                 $m->getSeverity() === ContextualFeedbackSeverity::ERROR
-                && str_contains($m->getTitle(), 'flush.forbidden')));
+                && str_contains($m->getTitle(), 'flush.forbidden')
+                && $m->isSessionMessage()));
 
         $response = ($this->createController())(
             $this->createPostRequest([
@@ -178,7 +190,8 @@ final class FlushProviderCacheControllerTest extends TestCase
             ->method('addMessage')
             ->with(self::callback(static fn(FlashMessage $m): bool =>
                 $m->getSeverity() === ContextualFeedbackSeverity::ERROR
-                && str_contains($m->getTitle(), 'flush.forbidden')));
+                && str_contains($m->getTitle(), 'flush.forbidden')
+                && $m->isSessionMessage()));
 
         $response = ($this->createController())(
             $this->createPostRequest([
@@ -193,7 +206,7 @@ final class FlushProviderCacheControllerTest extends TestCase
     #[Test]
     public function rejectsInvalidCsrfTokenWithoutTouchingCache(): void
     {
-        $this->formProtection->method('validateToken')->willReturn(false);
+        $this->acceptOnlyTokenIssuedFor('Vendor\\SomeProvider');
 
         $this->coreCacheManager->expects(self::never())->method('getCache');
         $this->flashMessageQueue
@@ -201,7 +214,8 @@ final class FlushProviderCacheControllerTest extends TestCase
             ->method('addMessage')
             ->with(self::callback(static fn(FlashMessage $m): bool =>
                 $m->getSeverity() === ContextualFeedbackSeverity::ERROR
-                && str_contains($m->getTitle(), 'flush.csrf')));
+                && str_contains($m->getTitle(), 'flush.csrf')
+                && $m->isSessionMessage()));
 
         $response = ($this->createController())(
             $this->createPostRequest([
@@ -211,6 +225,27 @@ final class FlushProviderCacheControllerTest extends TestCase
         );
 
         self::assertInstanceOf(RedirectResponse::class, $response);
+    }
+
+    #[Test]
+    public function rejectsTokenIssuedForAnotherProviderWithoutTouchingCache(): void
+    {
+        $this->acceptOnlyTokenIssuedFor('Vendor\\SomeProvider');
+
+        $this->coreCacheManager->expects(self::never())->method('getCache');
+        $this->flashMessageQueue
+            ->expects(self::once())
+            ->method('addMessage')
+            ->with(self::callback(static fn(FlashMessage $m): bool =>
+                str_contains($m->getTitle(), 'flush.csrf')
+                && $m->isSessionMessage()));
+
+        ($this->createController())(
+            $this->createPostRequest([
+                'providerClass' => 'Vendor\\OtherProvider',
+                'formToken' => 'valid',
+            ]),
+        );
     }
 
     #[Test]
@@ -227,7 +262,8 @@ final class FlushProviderCacheControllerTest extends TestCase
             ->method('addMessage')
             ->with(self::callback(static fn(FlashMessage $m): bool =>
                 $m->getSeverity() === ContextualFeedbackSeverity::ERROR
-                && str_contains($m->getTitle(), 'flush.csrf')));
+                && str_contains($m->getTitle(), 'flush.csrf')
+                && $m->isSessionMessage()));
 
         ($this->createController())(
             $this->createPostRequest([
@@ -240,7 +276,7 @@ final class FlushProviderCacheControllerTest extends TestCase
     #[Test]
     public function reportsSuccessWhenCacheManagerSucceeds(): void
     {
-        $this->formProtection->method('validateToken')->willReturn(true);
+        $this->acceptOnlyTokenIssuedFor('Vendor\\SomeProvider');
 
         $cacheFrontend = $this->createMock(FrontendInterface::class);
         $cacheFrontend
@@ -254,7 +290,8 @@ final class FlushProviderCacheControllerTest extends TestCase
             ->method('addMessage')
             ->with(self::callback(static fn(FlashMessage $m): bool =>
                 $m->getSeverity() === ContextualFeedbackSeverity::OK
-                && str_contains($m->getTitle(), 'flush.success')));
+                && str_contains($m->getTitle(), 'flush.success')
+                && $m->isSessionMessage()));
 
         ($this->createController())(
             $this->createPostRequest([
@@ -267,7 +304,7 @@ final class FlushProviderCacheControllerTest extends TestCase
     #[Test]
     public function reportsFlushFailureWithErrorFlashDistinctFromCsrf(): void
     {
-        $this->formProtection->method('validateToken')->willReturn(true);
+        $this->acceptOnlyTokenIssuedFor('Vendor\\SomeProvider');
 
         // Force the underlying flush to fail by making getCache() throw the documented exception.
         $this->coreCacheManager
@@ -280,7 +317,8 @@ final class FlushProviderCacheControllerTest extends TestCase
             ->with(self::callback(static fn(FlashMessage $m): bool =>
                 $m->getSeverity() === ContextualFeedbackSeverity::ERROR
                 && str_contains($m->getTitle(), 'flush.error')
-                && !str_contains($m->getTitle(), 'flush.csrf')));
+                && !str_contains($m->getTitle(), 'flush.csrf')
+                && $m->isSessionMessage()));
 
         ($this->createController())(
             $this->createPostRequest([
