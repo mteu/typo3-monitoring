@@ -22,8 +22,8 @@
         html: ".build/infection/infection.html",
         summary: ".build/infection/summary.log",
     },
-    minMsi: 62,
-    minCoveredMsi: 78,
+    minMsi: 94,
+    minCoveredMsi: 97,
     mutators: {
         "@default": true,
         // Each entry below is a mutant that no test can tell apart from the original. Keep the list narrow: ignore

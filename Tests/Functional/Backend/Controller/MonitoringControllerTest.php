@@ -217,9 +217,7 @@ final class MonitoringControllerTest extends BackendModuleTestCase
     #[Test]
     public function overviewCanBeBookmarkedUnderItsOwnRoute(): void
     {
-        if ((new Typo3Version())->getMajorVersion() < 14) {
-            self::markTestSkipped('TYPO3 v13 derives the bookmark from the route without the extension\'s help.');
-        }
+        self::skipBookmarkTestBelowTypo3V14();
 
         $body = self::bodyOf($this->dispatchOverview([new ConfigurableProvider('healthy')]));
 

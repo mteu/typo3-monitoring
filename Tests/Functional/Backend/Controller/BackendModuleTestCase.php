@@ -26,6 +26,7 @@ use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Core\SystemEnvironmentBuilder;
 use TYPO3\CMS\Core\Http\NormalizedParams;
 use TYPO3\CMS\Core\Http\ServerRequest;
+use TYPO3\CMS\Core\Information\Typo3Version;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
 
 /**
@@ -97,6 +98,13 @@ abstract class BackendModuleTestCase extends MonitoringFunctionalTestCase
         return (string)$response->getBody();
     }
 
+    protected static function skipBookmarkTestBelowTypo3V14(): void
+    {
+        if ((new Typo3Version())->getMajorVersion() < 14) {
+            self::markTestSkipped('The extension sets the bookmark context on TYPO3 v14 and later only.');
+        }
+    }
+
     /**
      * @return array{route: string, displayName: string}
      */
@@ -112,26 +120,52 @@ abstract class BackendModuleTestCase extends MonitoringFunctionalTestCase
     }
 
     /**
+     * TYPO3 v14 renders the module menu as a dropdown of links, v13 as a select box. Both are read into the same
+     * shape.
+     *
+     * @return list<array{title: string, path: string, selected: bool}>
+     */
+    private static function moduleMenuOf(string $body): array
+    {
+        $entries = [];
+
+        preg_match_all(
+            '#class="dropdown-item[^"]*"( aria-selected="true")? href="([^"?]*)[^"]*" title="([^"]*)"#',
+            $body,
+            $links,
+            PREG_SET_ORDER,
+        );
+        foreach ($links as $link) {
+            $entries[] = ['title' => $link[3], 'path' => $link[2], 'selected' => $link[1] !== ''];
+        }
+
+        if (preg_match('#<select[^>]*name="moduleMenu"[^>]*>(.*?)</select>#s', $body, $select) === 1) {
+            preg_match_all('#<option value="([^"?]*)[^"]*"\s*(selected="selected")?\s*>([^<]*)</option>#', $select[1], $options, PREG_SET_ORDER);
+            foreach ($options as $option) {
+                $entries[] = ['title' => $option[3], 'path' => $option[1], 'selected' => $option[2] !== ''];
+            }
+        }
+
+        return array_map(
+            static fn(array $entry): array => [...$entry, 'title' => html_entity_decode(trim($entry['title']), ENT_QUOTES | ENT_HTML5)],
+            $entries,
+        );
+    }
+
+    /**
      * @return array<string, string> link target paths keyed by their title, in document order
      */
     protected static function moduleMenuEntriesOf(string $body): array
     {
-        preg_match_all('#class="dropdown-item[^"]*"(?: aria-selected="true")? href="([^"?]*)[^"]*" title="([^"]*)"#', $body, $matches, PREG_SET_ORDER);
-
-        $entries = [];
-        foreach ($matches as $match) {
-            $entries[html_entity_decode($match[2], ENT_QUOTES | ENT_HTML5)] = $match[1];
-        }
-
-        return $entries;
+        return array_column(self::moduleMenuOf($body), 'path', 'title');
     }
 
     protected static function selectedModuleMenuEntryOf(string $body): string
     {
-        $found = preg_match('#class="dropdown-item[^"]*" aria-selected="true" href="[^"]*" title="([^"]*)"#', $body, $matches);
-        self::assertSame(1, $found, 'The module menu has no selected entry.');
+        $selected = array_values(array_filter(self::moduleMenuOf($body), static fn(array $entry): bool => $entry['selected']));
+        self::assertCount(1, $selected, 'The module menu must have exactly one selected entry.');
 
-        return html_entity_decode($matches[1], ENT_QUOTES | ENT_HTML5);
+        return $selected[0]['title'];
     }
 
     /**

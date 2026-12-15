@@ -207,6 +207,8 @@ final class ProviderControllerTest extends BackendModuleTestCase
     #[Test]
     public function moduleCanBeBookmarkedUnderItsOwnRoute(): void
     {
+        self::skipBookmarkTestBelowTypo3V14();
+
         $body = self::bodyOf($this->dispatchProviders([]));
 
         self::assertSame(

@@ -232,6 +232,8 @@ final class AuthorizerControllerTest extends BackendModuleTestCase
     #[Test]
     public function moduleCanBeBookmarkedUnderItsOwnRoute(): void
     {
+        self::skipBookmarkTestBelowTypo3V14();
+
         $body = self::bodyOf($this->dispatchAuthorizers([], $this->configuration()));
 
         self::assertSame(

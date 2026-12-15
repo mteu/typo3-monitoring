@@ -191,6 +191,8 @@ final class ReporterControllerTest extends BackendModuleTestCase
     #[Test]
     public function moduleCanBeBookmarkedUnderItsOwnRoute(): void
     {
+        self::skipBookmarkTestBelowTypo3V14();
+
         $body = self::bodyOf($this->dispatchReporters([], $this->configuration()));
 
         self::assertSame(
