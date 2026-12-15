@@ -85,6 +85,40 @@ final class MonitoringCacheManagerTest extends MonitoringFunctionalTestCase
     }
 
     #[Test]
+    public function omittedLifetimeAlsoFallsBackToTheDefault(): void
+    {
+        $this->cacheManager->setCachedResult('omitted-lifetime', new MonitoringResult('test-service', Status::Healthy));
+
+        $expiresAt = $this->cacheManager->getCacheExpirationTime('omitted-lifetime');
+        self::assertNotNull($expiresAt);
+        self::assertEqualsWithDelta(900, $expiresAt->getTimestamp() - time(), 10);
+    }
+
+    #[Test]
+    public function flushByCacheKeyRemovesOnlyThatEntry(): void
+    {
+        $this->cacheManager->setCachedResult('target', new MonitoringResult('target', Status::Healthy));
+        $this->cacheManager->setCachedResult('bystander', new MonitoringResult('bystander', Status::Healthy));
+
+        self::assertTrue($this->cacheManager->flushByCacheKey('target'));
+
+        self::assertNull($this->cacheManager->getCachedResult('target'));
+        self::assertNotNull($this->cacheManager->getCachedResult('bystander'));
+    }
+
+    #[Test]
+    public function flushAllRemovesEveryEntry(): void
+    {
+        $this->cacheManager->setCachedResult('first', new MonitoringResult('first', Status::Healthy));
+        $this->cacheManager->setCachedResult('second', new MonitoringResult('second', Status::Healthy));
+
+        self::assertTrue($this->cacheManager->flushAll());
+
+        self::assertNull($this->cacheManager->getCachedResult('first'));
+        self::assertNull($this->cacheManager->getCachedResult('second'));
+    }
+
+    #[Test]
     public function tracksExpirationTimeAccuratelyForCustomLifetime(): void
     {
         $result = new MonitoringResult('test-service', Status::Healthy);

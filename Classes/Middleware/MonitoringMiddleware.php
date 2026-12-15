@@ -300,7 +300,7 @@ final readonly class MonitoringMiddleware implements MiddlewareInterface
      * } $data
      * @throws \JsonException
      */
-    private function jsonResponse(array $data, int $statusCode = Response::HTTP_OK, bool $writeBody = true): ResponseInterface
+    private function jsonResponse(array $data, int $statusCode, bool $writeBody): ResponseInterface
     {
         $response = $this->responseFactory
             ->createResponse()
