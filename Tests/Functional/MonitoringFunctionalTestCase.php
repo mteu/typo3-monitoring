@@ -58,4 +58,18 @@ abstract class MonitoringFunctionalTestCase extends FunctionalTestCase
             ],
         ],
     ];
+
+    /**
+     * Infection and ParaTest run the same test class in parallel processes and set TEST_TOKEN per process.
+     * Without it in the identifier, those processes share one instance folder and delete it under each other,
+     * which turns surviving mutants into false kills.
+     */
+    #[\Override]
+    protected static function getInstanceIdentifier(): string
+    {
+        $identifier = parent::getInstanceIdentifier();
+        $testToken = getenv('TEST_TOKEN');
+
+        return is_string($testToken) && $testToken !== '' ? $identifier . '-' . $testToken : $identifier;
+    }
 }
