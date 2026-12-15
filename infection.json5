@@ -49,11 +49,12 @@
                 "mteu\\Monitoring\\Command\\MonitoringCommand::overallStatus",
             ],
         },
-        // The dispatcher never hands NotificationDecision::None to a reporter. The arm keeps the match exhaustive.
+        // A reporter, and an undelivered dispatch result, never see NotificationDecision::None. The arm keeps the match exhaustive.
         MatchArmRemoval: {
             ignore: [
                 "mteu\\Monitoring\\Reporter\\EmailReporter::buildSubject",
                 "mteu\\Monitoring\\Reporter\\EmailReporter::buildBody",
+                "mteu\\Monitoring\\Command\\ReportCommand::describeDueNotification",
             ],
         },
         // Only the order of the severities matters. lastNotifiedAt of a healthy state is never read. A

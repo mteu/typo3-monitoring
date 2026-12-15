@@ -34,6 +34,7 @@ use mteu\Monitoring\Reporter\ReportThreshold;
 use mteu\Monitoring\Result\MonitoringResult;
 use mteu\Monitoring\Result\Status;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -107,18 +108,41 @@ final class ReportCommandTest extends TestCase
         self::assertStringContainsString('Dispatched: unhealthy status.', $tester->getDisplay());
     }
 
-    #[Test]
-    public function reportsFailureWhenDispatchDecidedButNoReporterDelivers(): void
+    /**
+     * @return \Generator<string, array{bool|null, bool, int, string}>
+     */
+    public static function undeliveredNotificationProvider(): \Generator
     {
+        yield 'first failure' => [null, false, 1_000, 'an unhealthy status notification'];
+        yield 'reminder' => [false, false, 1_000 + self::REMINDER_INTERVAL, 'a reminder for the ongoing unhealthy status'];
+        yield 'recovery' => [false, true, 1_005, 'a recovery notice'];
+    }
+
+    #[Test]
+    #[DataProvider('undeliveredNotificationProvider')]
+    public function reportsFailureNamingTheDueNotificationWhenNoReporterDelivers(
+        bool|null $previousRunWasHealthy,
+        bool $currentRunIsHealthy,
+        int $timestamp,
+        string $expectedNotification,
+    ): void {
+        if ($previousRunWasHealthy !== null) {
+            $this->createTester([$this->provider('alpha', healthy: $previousRunWasHealthy)], 1_000)->execute([]);
+        }
+
         $tester = new CommandTester(
-            $this->createCommand([$this->provider('alpha', healthy: false)], 1_000, [$this->reporter(active: false)]),
+            $this->createCommand(
+                [$this->provider('alpha', healthy: $currentRunIsHealthy)],
+                $timestamp,
+                [$this->reporter(active: false)],
+            ),
         );
 
         $exitCode = $tester->execute([]);
 
         self::assertSame(Command::FAILURE, $exitCode);
         self::assertSame(
-            'No report dispatched: a unhealthy notification was due but no active reporter delivered it. '
+            'No report dispatched: ' . $expectedNotification . ' was due but no active reporter delivered it. '
             . 'Enable and configure at least one reporter (e.g. set an email recipient for the EmailReporter).' . PHP_EOL,
             $tester->getDisplay(),
         );
