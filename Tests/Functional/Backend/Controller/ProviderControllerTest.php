@@ -93,6 +93,23 @@ final class ProviderControllerTest extends BackendModuleTestCase
         );
     }
 
+    #[Test]
+    public function expandableProviderPanelShowsTheProviderClassOnHover(): void
+    {
+        $body = self::bodyOf($this->dispatchProviders([
+            new ConfigurableProvider('database'),
+            new ConfigurableProvider('disabled', enabled: false),
+        ]));
+
+        preg_match_all(
+            '#<button class="panel-button collapsed"[^>]*data-bs-target="\#collapsible-panel-complex-[^"]*"[^>]*title="([^"]*)"#',
+            $body,
+            $titles,
+        );
+
+        self::assertSame([ConfigurableProvider::class, ConfigurableProvider::class], $titles[1]);
+    }
+
     /**
      * @return \Generator<string, array{Status, string}>
      */
