@@ -39,6 +39,7 @@ final class ConfigurableProvider implements MonitoringProvider
         private readonly string $identifier,
         private bool $healthy = true,
         private bool $active = true,
+        private readonly ?bool $enabled = null,
     ) {}
 
     public function setHealthy(bool $healthy): void
@@ -68,7 +69,7 @@ final class ConfigurableProvider implements MonitoringProvider
 
     public function isEnabled(): bool
     {
-        return $this->active;
+        return $this->enabled ?? $this->active;
     }
 
     public function isActive(): bool

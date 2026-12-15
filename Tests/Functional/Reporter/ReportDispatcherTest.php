@@ -34,8 +34,11 @@ use mteu\Monitoring\Tests\Functional\Fixtures\ConfigurableProvider;
 use mteu\Monitoring\Tests\Functional\Fixtures\RecordingReporter;
 use mteu\Monitoring\Tests\Functional\Fixtures\ThrowingReporter;
 use mteu\Monitoring\Tests\Functional\MonitoringFunctionalTestCase;
+use mteu\Monitoring\Tests\Unit\Fixtures\Log\CollectingLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Log\LoggerInterface;
+use Psr\Log\LogLevel;
 use Psr\Log\NullLogger;
 use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\Context\Context;
@@ -94,9 +97,97 @@ final class ReportDispatcherTest extends MonitoringFunctionalTestCase
             $this->dispatch([$provider], $reporters, 1_000 + self::REMINDER_INTERVAL + 5),
         );
 
-        self::assertSame(3, $always->receivedCount());
-        self::assertSame(2, $unhealthy->receivedCount());
-        self::assertSame(2, $stateChange->receivedCount());
+        self::assertSame(
+            [NotificationDecision::Unhealthy, NotificationDecision::Reminder, NotificationDecision::Recovered],
+            $always->receivedDecisions(),
+        );
+        self::assertSame(
+            [NotificationDecision::Unhealthy, NotificationDecision::Reminder],
+            $unhealthy->receivedDecisions(),
+        );
+        self::assertSame(
+            [NotificationDecision::Unhealthy, NotificationDecision::Recovered],
+            $stateChange->receivedDecisions(),
+        );
+    }
+
+    #[Test]
+    public function sameFailureSetInDifferentProviderOrderIsThrottled(): void
+    {
+        $reporter = new RecordingReporter(ReportThreshold::Always);
+        $alpha = new ConfigurableProvider('alpha', healthy: false);
+        $beta = new ConfigurableProvider('beta', healthy: false);
+
+        $this->dispatch([$alpha, $beta], [$reporter], 1_000);
+
+        self::assertSame(
+            NotificationDecision::None,
+            $this->dispatch([$beta, $alpha], [$reporter], 1_010),
+        );
+        self::assertSame(1, $reporter->receivedCount());
+    }
+
+    #[Test]
+    public function recoveryNoticeIsSentOnlyOnce(): void
+    {
+        $reporter = new RecordingReporter(ReportThreshold::Always);
+        $provider = new ConfigurableProvider('alpha', healthy: false);
+
+        $this->dispatch([$provider], [$reporter], 1_000);
+        $provider->setHealthy(true);
+        $this->dispatch([$provider], [$reporter], 1_005);
+
+        self::assertSame(
+            NotificationDecision::None,
+            $this->dispatch([$provider], [$reporter], 1_010),
+        );
+        self::assertSame(
+            [NotificationDecision::Unhealthy, NotificationDecision::Recovered],
+            $reporter->receivedDecisions(),
+        );
+    }
+
+    #[Test]
+    public function inactiveReporterDoesNotStopLaterReporters(): void
+    {
+        $inactive = new RecordingReporter(ReportThreshold::Always, active: false);
+        $active = new RecordingReporter(ReportThreshold::Always);
+        $provider = new ConfigurableProvider('alpha', healthy: false);
+
+        $result = $this->dispatchResult([$provider], [$inactive, $active], 1_000);
+
+        self::assertTrue($result->delivered);
+        self::assertSame(0, $inactive->receivedCount());
+        self::assertSame(1, $active->receivedCount());
+    }
+
+    #[Test]
+    public function throwingReporterIsLoggedAsErrorWithItsName(): void
+    {
+        $logger = new CollectingLogger();
+        $provider = new ConfigurableProvider('alpha', healthy: false);
+
+        $this->dispatchResult([$provider], [new ThrowingReporter()], 1_000, logger: $logger);
+
+        $errors = $logger->recordsWithLevel(LogLevel::ERROR);
+        self::assertCount(1, $errors);
+        self::assertSame('ThrowingReporter', $errors[0]['context']['reporter'] ?? null);
+        self::assertArrayHasKey('exception', $errors[0]['context']);
+    }
+
+    #[Test]
+    public function undeliveredReportIsLoggedAsWarningWithReporterAndDecision(): void
+    {
+        $logger = new CollectingLogger();
+        $reporter = new RecordingReporter(ReportThreshold::Always, deliverSuccessfully: false);
+        $provider = new ConfigurableProvider('alpha', healthy: false);
+
+        $this->dispatchResult([$provider], [$reporter], 1_000, logger: $logger);
+
+        $warnings = $logger->recordsWithLevel(LogLevel::WARNING);
+        self::assertCount(1, $warnings);
+        self::assertSame('RecordingReporter', $warnings[0]['context']['reporter'] ?? null);
+        self::assertSame('Unhealthy', $warnings[0]['context']['decision'] ?? null);
     }
 
     #[Test]
@@ -107,6 +198,10 @@ final class ReportDispatcherTest extends MonitoringFunctionalTestCase
 
         $this->dispatch([$provider], [$reporter], 1_000);
 
+        self::assertSame(
+            NotificationDecision::None,
+            $this->dispatch([$provider], [$reporter], 1_000 + self::REMINDER_INTERVAL - 50),
+        );
         self::assertSame(
             NotificationDecision::None,
             $this->dispatch([$provider], [$reporter], 1_000 + self::REMINDER_INTERVAL - 1),
@@ -330,6 +425,7 @@ final class ReportDispatcherTest extends MonitoringFunctionalTestCase
         bool $notifyOnRecovery = true,
         bool $failOpenOnMissingState = true,
         Status $notifyFrom = Status::Unhealthy,
+        LoggerInterface $logger = new NullLogger(),
     ): DispatchResult {
         $context = new Context();
         $context->setAspect('date', new DateTimeAspect((new \DateTimeImmutable())->setTimestamp($timestamp)));
@@ -351,7 +447,7 @@ final class ReportDispatcherTest extends MonitoringFunctionalTestCase
                 ),
             ),
             $context,
-            new NullLogger(),
+            $logger,
         );
 
         return $dispatcher->dispatch();

@@ -22,8 +22,8 @@
         html: ".build/infection/infection.html",
         summary: ".build/infection/summary.log",
     },
-    minMsi: 45,
-    minCoveredMsi: 77,
+    minMsi: 62,
+    minCoveredMsi: 78,
     mutators: {
         "@default": true,
     },

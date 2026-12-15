@@ -1,6 +1,6 @@
 /.build
 /.php-cs-fixer.cache
-/.phpunit.result.cache
+.phpunit.result.cache
 /config
 /packages
 /tailor-version-artefact
