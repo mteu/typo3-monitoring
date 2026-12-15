@@ -75,7 +75,14 @@ abstract class BackendModuleTestCase extends MonitoringFunctionalTestCase
         $module = $this->get(ModuleProvider::class)->getModule($moduleIdentifier, $this->backendUser);
         self::assertNotNull($module, sprintf('Module "%s" is not accessible for the test user.', $moduleIdentifier));
 
-        $request = (new ServerRequest('https://monitoring.example.com' . $module->getPath(), $method))
+        $serverParams = [
+            'HTTP_HOST' => 'monitoring.example.com',
+            'HTTPS' => 'on',
+            'SERVER_PORT' => '443',
+            'REQUEST_URI' => '/typo3' . $module->getPath(),
+            'SCRIPT_NAME' => '/index.php',
+        ];
+        $request = (new ServerRequest('https://monitoring.example.com/typo3' . $module->getPath(), $method, 'php://input', [], $serverParams))
             ->withAttribute('applicationType', SystemEnvironmentBuilder::REQUESTTYPE_BE)
             ->withAttribute('module', $module)
             ->withAttribute('route', new Route($module->getPath(), ['packageName' => 'mteu/typo3-monitoring']));

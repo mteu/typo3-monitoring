@@ -114,7 +114,7 @@ final readonly class ReporterController extends AbstractSubModuleController
     /**
      * @return array<string, string>
      */
-    public function getEmailReporterAdditionalInformation(): array
+    private function getEmailReporterAdditionalInformation(): array
     {
         $languageService = $this->getLanguageService();
         $emailConfiguration = $this->monitoringConfiguration->emailReporterConfiguration;

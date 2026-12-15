@@ -99,15 +99,6 @@ final readonly class AuthorizerController extends AbstractSubModuleController
         return $statuses;
     }
 
-    private function generateAuthToken(string $secret): string
-    {
-        if ($secret === '') {
-            return '';
-        }
-
-        return $this->hashService->hmac($this->monitoringConfiguration->endpoint, $secret);
-    }
-
     /**
      * @return array{}|non-empty-array<class-string, array{
      *     isActive: bool,
@@ -123,32 +114,21 @@ final readonly class AuthorizerController extends AbstractSubModuleController
     {
         $templateVariables = $this->collectAuthorizerStatuses();
 
-        if ($templateVariables === []) {
-            return [];
-        }
-
-        $tokenConfig = $this->monitoringConfiguration->tokenAuthorizerConfiguration;
-
         if (!array_key_exists(TokenAuthorizer::class, $templateVariables)) {
             return $templateVariables;
         }
 
+        $tokenConfig = $this->monitoringConfiguration->tokenAuthorizerConfiguration;
         $tokenVariables = $templateVariables[TokenAuthorizer::class];
 
         if ($tokenConfig->secret === '') {
             $tokenVariables['emptySecret'] = true;
             $tokenVariables['isEnabled'] = $tokenConfig->enabled;
-            $templateVariables[TokenAuthorizer::class] = $tokenVariables;
-
-            return $templateVariables;
+        } elseif ($tokenConfig->isEnabled()) {
+            $tokenVariables['authHeaderName'] = $tokenConfig->authHeaderName;
+            $tokenVariables['authToken'] = $this->hashService->hmac($this->monitoringConfiguration->endpoint, $tokenConfig->secret);
         }
 
-        if (!$tokenConfig->isEnabled()) {
-            return $templateVariables;
-        }
-
-        $tokenVariables['authHeaderName'] = $tokenConfig->authHeaderName;
-        $tokenVariables['authToken'] = $this->generateAuthToken($tokenConfig->secret);
         $templateVariables[TokenAuthorizer::class] = $tokenVariables;
 
         return $templateVariables;
