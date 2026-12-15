@@ -34,6 +34,8 @@ final class ConfigurableProvider implements MonitoringProvider
 {
     private ?Status $status = null;
 
+    private int $executionCount = 0;
+
     public function __construct(
         /** @var non-empty-string $identifier */
         private readonly string $identifier,
@@ -79,8 +81,14 @@ final class ConfigurableProvider implements MonitoringProvider
 
     public function execute(): Result
     {
+        $this->executionCount++;
         $status = $this->status ?? ($this->healthy ? Status::Healthy : Status::Unhealthy);
 
         return new MonitoringResult($this->identifier, $status);
+    }
+
+    public function getExecutionCount(): int
+    {
+        return $this->executionCount;
     }
 }

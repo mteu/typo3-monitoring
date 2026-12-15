@@ -18,9 +18,7 @@ declare(strict_types=1);
 namespace mteu\Monitoring\Backend\Controller;
 
 use mteu\Monitoring\Authorization\Authorizer;
-use mteu\Monitoring\Configuration\MonitoringConfiguration;
 use mteu\Monitoring\Handler\MonitoringExecutionHandler;
-use mteu\Monitoring\Provider\CacheableMonitoringProvider;
 use mteu\Monitoring\Provider\MonitoringProvider;
 use mteu\Monitoring\Reporter\Reporter;
 use mteu\Monitoring\Result\Status;
@@ -31,10 +29,8 @@ use TYPO3\CMS\Backend\Attribute\AsController;
 use TYPO3\CMS\Backend\Module\ModuleProvider;
 use TYPO3\CMS\Backend\Routing\UriBuilder;
 use TYPO3\CMS\Backend\Template\ModuleTemplateFactory;
-use TYPO3\CMS\Core\FormProtection\FormProtectionFactory;
 use TYPO3\CMS\Core\Http\AllowedMethodsTrait;
 use TYPO3\CMS\Core\Http\Error\MethodNotAllowedException;
-use TYPO3\CMS\Core\Http\NormalizedParams;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
 
 /**
@@ -64,8 +60,6 @@ final readonly class MonitoringController extends AbstractSubModuleController
         #[AutowireIterator(tag: 'monitoring.reporter')]
         private iterable $reporters,
         private MonitoringExecutionHandler $executionHandler,
-        private MonitoringConfiguration $monitoringConfiguration,
-        private FormProtectionFactory $formProtectionFactory,
     ) {
         parent::__construct($moduleTemplateFactory, $languageServiceFactory, $moduleProvider, $uriBuilder);
     }
@@ -77,116 +71,39 @@ final readonly class MonitoringController extends AbstractSubModuleController
     {
         $this->assertAllowedHttpMethod($request, 'GET');
 
-        /** @var NormalizedParams $params */
-        $params = $request->getAttribute('normalizedParams');
+        $statuses = $this->collectStatusesOfActiveProviders();
 
-        $providers = $this->buildProviderTemplateVariables($request);
-
-        $templateVariables = [
-            'endpoint' => $params->getRequestHost() . $this->monitoringConfiguration->endpoint,
-            'providers' => $providers,
-            'providerUnhealthyCount' => $this->countUnhealthyProviders($providers),
-            'providerDegradedCount' => $this->countDegradedProviders($providers),
-            'providerInterface' => MonitoringProvider::class,
-            'flushProviderCacheUri' => (string)$this->uriBuilder->buildUriFromRoute('monitoring_flush_provider_cache'),
-            'serviceCards' => $this->buildCardsTemplateVariables(),
-        ];
-
-        $currentModule = $request->getAttribute('module');
-
-        return $this->createModuleTemplate($request, $currentModule?->getIdentifier() ?? 'monitoring')
-            ->assignMultiple($templateVariables)
+        return $this->createModuleTemplate($request, 'monitoring')
+            ->assignMultiple([
+                'providerUnhealthyCount' => $this->countStatus($statuses, Status::Unhealthy),
+                'providerDegradedCount' => $this->countStatus($statuses, Status::Degraded),
+                'serviceCards' => $this->buildCardsTemplateVariables(count($statuses)),
+            ])
             ->renderResponse('Backend/Monitoring');
     }
 
     /**
-     * @return array<class-string<\mteu\Monitoring\Provider\MonitoringProvider>, array{
-     *     name: string,
-     *     isCached: bool,
-     *     isActive: bool,
-     *     isEnabled: bool,
-     *     isHealthy?: bool,
-     *     status?: string,
-     *     description: string,
-     *     cacheLifetime?: int,
-     *     subResults?: array<\mteu\Monitoring\Result\Result>,
-     *     cacheExpiresAt?: \DateTimeImmutable,
-     *     flushToken?: string
-     * }>
+     * @return list<Status>
      */
-    private function buildProviderTemplateVariables(ServerRequestInterface $request): array
+    private function collectStatusesOfActiveProviders(): array
     {
-        $formProtection = $this->formProtectionFactory->createFromRequest($request);
-        $providerTemplateVariables = [];
+        $statuses = [];
 
         foreach ($this->monitoringProviders as $monitoringProvider) {
-
-            $providerTemplateVariables[$monitoringProvider::class] = [
-                'name' => $monitoringProvider->getName(),
-                'isCached' => $monitoringProvider instanceof CacheableMonitoringProvider,
-                'isEnabled' => $monitoringProvider->isEnabled(),
-                'isActive' => $monitoringProvider->isActive(),
-                'description' => $monitoringProvider->getDescription(),
-            ];
-
-            if (!$monitoringProvider->isActive() || ! $monitoringProvider->isEnabled()) {
-                continue;
-            }
-
-            $result = $this->executionHandler->executeProvider($monitoringProvider);
-            $providerTemplateVariables[$monitoringProvider::class]['isHealthy'] = $result->isHealthy();
-            $providerTemplateVariables[$monitoringProvider::class]['status'] = $result->getStatus()->value;
-
-            if ($result->hasSubResults()) {
-                $providerTemplateVariables[$monitoringProvider::class]['subResults'] = $result->getSubResults();
-            }
-
-            if ($monitoringProvider instanceof CacheableMonitoringProvider) {
-                $providerTemplateVariables[$monitoringProvider::class]['cacheLifetime'] = $monitoringProvider->getCacheLifetime();
-                $providerTemplateVariables[$monitoringProvider::class]['flushToken'] = $formProtection->generateToken(
-                    FlushProviderCacheController::CSRF_TOKEN_FORM_NAME,
-                    FlushProviderCacheController::CSRF_TOKEN_ACTION,
-                    $monitoringProvider::class,
-                );
-            }
-
-            // Check for cache expiration time
-            if ($monitoringProvider instanceof CacheableMonitoringProvider) {
-                $expirationTime = $this->executionHandler->findCacheExpirationTime($monitoringProvider);
-
-                if ($expirationTime !== null) {
-                    $providerTemplateVariables[$monitoringProvider::class]['cacheExpiresAt'] = $expirationTime;
-                }
+            if ($monitoringProvider->isActive() && $monitoringProvider->isEnabled()) {
+                $statuses[] = $this->executionHandler->executeProvider($monitoringProvider)->getStatus();
             }
         }
 
-        return $providerTemplateVariables;
+        return $statuses;
     }
 
     /**
-     * @param array<class-string<MonitoringProvider>, array{isActive?: bool, isHealthy?: bool}> $providers
+     * @param list<Status> $statuses
      */
-    private function countUnhealthyProviders(array $providers): int
+    private function countStatus(array $statuses, Status $status): int
     {
-        return count(
-            array_filter(
-                $providers,
-                static fn(array $provider): bool => ($provider['isActive'] ?? false) && ($provider['isHealthy'] ?? true) === false,
-            ),
-        );
-    }
-
-    /**
-     * @param array<class-string<MonitoringProvider>, array{isActive?: bool, status?: string}> $providers
-     */
-    private function countDegradedProviders(array $providers): int
-    {
-        return count(
-            array_filter(
-                $providers,
-                static fn(array $provider): bool => ($provider['isActive'] ?? false) && ($provider['status'] ?? null) === Status::Degraded->value,
-            ),
-        );
+        return count(array_filter($statuses, static fn(Status $candidate): bool => $candidate === $status));
     }
 
     /**
@@ -201,11 +118,11 @@ final readonly class MonitoringController extends AbstractSubModuleController
      * }>
      * @throws \TYPO3\CMS\Backend\Routing\Exception\RouteNotFoundException
      */
-    private function buildCardsTemplateVariables(): array
+    private function buildCardsTemplateVariables(int $activeProviderCount): array
     {
         return [
             'providers' => [
-                'count' => $this->countActiveMonitoringProviders($this->monitoringProviders),
+                'count' => $activeProviderCount,
                 'iconIdentifier' => 'actions-rocket',
                 'title' => $this->getLanguageService()->sL(self::LOCALLANG_FILE . ':providers.title'),
                 'body' => $this->getLanguageService()->sL(self::LOCALLANG_FILE . ':providers.card.body'),
@@ -236,22 +153,6 @@ final readonly class MonitoringController extends AbstractSubModuleController
                 'linkTitle' => $this->getLanguageService()->sL(self::LOCALLANG_FILE . ':documentation.card.linkLabel'),
             ],
         ];
-    }
-
-    /**
-     * @param iterable<MonitoringProvider> $providers
-     */
-    private function countActiveMonitoringProviders(iterable $providers): int
-    {
-        $count = 0;
-
-        foreach (iterator_to_array($providers, true) as $provider) {
-            if ($provider->isActive() && $provider->isEnabled()) {
-                $count++;
-            }
-        }
-
-        return $count;
     }
 
     private function buildCardLinkLabel(string $keyPrefix, int $count): string

@@ -49,24 +49,21 @@ abstract readonly class AbstractSubModuleController
         protected UriBuilder $uriBuilder,
     ) {}
 
-    final protected function createModuleTemplate(ServerRequestInterface $request, string $bookmarkRoute = ''): ModuleTemplate
+    final protected function createModuleTemplate(ServerRequestInterface $request, string $bookmarkRoute): ModuleTemplate
     {
         $template = $this->moduleTemplateFactory->create($request);
         $isV14OrHigher = (new Typo3Version())->getMajorVersion() >= 14;
 
         if ($isV14OrHigher) {
             $template->makeDocHeaderModuleMenu();
-        } else {
-            // v13 core builds this menu from the submodules only, so build it
-            // manually to prepend an "Overview" entry for the parent module.
-            $this->makeDocHeaderModuleMenuWithOverview($template, $request);
-        }
-
-        if ($bookmarkRoute !== '' && $isV14OrHigher) {
             $template->getDocHeaderComponent()->setShortcutContext(
                 $bookmarkRoute,
                 $this->getLanguageService()->sL(self::LOCALLANG_FILE . ':route.label.' . $bookmarkRoute),
             );
+        } else {
+            // v13 core builds this menu from the submodules only, so build it
+            // manually to prepend an "Overview" entry for the parent module.
+            $this->makeDocHeaderModuleMenuWithOverview($template, $request);
         }
 
         return $template->assignMultiple([

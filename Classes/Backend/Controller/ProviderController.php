@@ -17,7 +17,6 @@ declare(strict_types=1);
 
 namespace mteu\Monitoring\Backend\Controller;
 
-use mteu\Monitoring\Configuration\MonitoringConfiguration;
 use mteu\Monitoring\Handler\MonitoringExecutionHandler;
 use mteu\Monitoring\Provider\CacheableMonitoringProvider;
 use mteu\Monitoring\Provider\MonitoringProvider;
@@ -31,7 +30,6 @@ use TYPO3\CMS\Backend\Template\ModuleTemplateFactory;
 use TYPO3\CMS\Core\FormProtection\FormProtectionFactory;
 use TYPO3\CMS\Core\Http\AllowedMethodsTrait;
 use TYPO3\CMS\Core\Http\Error\MethodNotAllowedException;
-use TYPO3\CMS\Core\Http\NormalizedParams;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
 
 /**
@@ -54,7 +52,6 @@ final readonly class ProviderController extends AbstractSubModuleController
         #[AutowireIterator(tag: 'monitoring.provider')]
         private iterable $monitoringProviders,
         private MonitoringExecutionHandler $executionHandler,
-        private MonitoringConfiguration $monitoringConfiguration,
         private FormProtectionFactory $formProtectionFactory,
     ) {
         parent::__construct($moduleTemplateFactory, $languageServiceFactory, $moduleProvider, $uriBuilder);
@@ -67,16 +64,12 @@ final readonly class ProviderController extends AbstractSubModuleController
     {
         $this->assertAllowedHttpMethod($request, 'GET');
 
-        /** @var NormalizedParams $params */
-        $params = $request->getAttribute('normalizedParams');
-
         $providers = $this->buildProviderTemplateVariables($request);
 
         $enabledProviders = array_filter($providers, static fn(array $provider): bool => $provider['isEnabled']);
         $disabledProviders = array_filter($providers, static fn(array $provider): bool => !$provider['isEnabled']);
 
         $templateVariables = [
-            'endpoint' => $params->getRequestHost() . $this->monitoringConfiguration->endpoint,
             'providers' => $providers,
             'enabledProviders' => $enabledProviders,
             'disabledProviders' => $disabledProviders,
@@ -95,7 +88,6 @@ final readonly class ProviderController extends AbstractSubModuleController
      *     isCached: bool,
      *     isActive: bool,
      *     isEnabled: bool,
-     *     isHealthy?: bool,
      *     status?: string,
      *     description: string,
      *     cacheLifetime?: int,
@@ -124,7 +116,6 @@ final readonly class ProviderController extends AbstractSubModuleController
             }
 
             $result = $this->executionHandler->executeProvider($monitoringProvider);
-            $providerTemplateVariables[$monitoringProvider::class]['isHealthy'] = $result->isHealthy();
             $providerTemplateVariables[$monitoringProvider::class]['status'] = $result->getStatus()->value;
 
             if ($result->hasSubResults()) {
@@ -138,10 +129,6 @@ final readonly class ProviderController extends AbstractSubModuleController
                     FlushProviderCacheController::CSRF_TOKEN_ACTION,
                     $monitoringProvider::class,
                 );
-            }
-
-            // Check for cache expiration time
-            if ($monitoringProvider instanceof CacheableMonitoringProvider) {
                 $expirationTime = $this->executionHandler->findCacheExpirationTime($monitoringProvider);
 
                 if ($expirationTime !== null) {
