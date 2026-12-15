@@ -320,6 +320,26 @@ final class MonitoringCommandTest extends Framework\TestCase
     }
 
     #[Test]
+    public function twoProvidersOfTheSameClassAreBothCheckedAndReported(): void
+    {
+        $tester = new CommandTester(new MonitoringCommand(
+            [
+                $this->createProviderWithStatus('primary-db', Status::Unhealthy),
+                $this->createProviderWithStatus('replica-db', Status::Healthy),
+            ],
+            $this->createExecutionHandler(),
+        ));
+
+        $exitCode = $tester->execute([]);
+
+        self::assertSame(Command::FAILURE, $exitCode);
+        self::assertSame(
+            ['Checking Monitoring status', '🚨  primary-db', ' ✅  replica-db', 'Monitoring status: FAILED'],
+            explode(PHP_EOL, trim($tester->getDisplay())),
+        );
+    }
+
+    #[Test]
     public function providerNameThatIsNotValidUtf8KeepsItsPrintableBytes(): void
     {
         $tester = new CommandTester(new MonitoringCommand(

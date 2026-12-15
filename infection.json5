@@ -46,7 +46,6 @@
         UnwrapArrayValues: {
             ignore: [
                 "mteu\\Monitoring\\Middleware\\MonitoringMiddleware::overallStatus",
-                "mteu\\Monitoring\\Command\\MonitoringCommand::overallStatus",
             ],
         },
         // A reporter, and an undelivered dispatch result, never see NotificationDecision::None. The arm keeps the match exhaustive.

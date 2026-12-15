@@ -78,22 +78,21 @@ final class ReporterControllerTest extends BackendModuleTestCase
         );
     }
 
-    /**
-     * @return \Generator<string, array{RecordingReporter, string}>
-     */
-    public static function reporterRowProvider(): \Generator
-    {
-        yield 'active' => [new RecordingReporter(ReportThreshold::Always), 'RecordingReporter active 0 always'];
-        yield 'inactive' => [new RecordingReporter(ReportThreshold::StateChange, active: false), 'RecordingReporter inactive 0 state-change'];
-    }
-
     #[Test]
-    #[DataProvider('reporterRowProvider')]
-    public function reporterIsListedWithItsStateAndThreshold(RecordingReporter $reporter, string $expectedRow): void
+    public function eachReporterIsListedWithItsStateAndThresholdEvenWhenTheyShareAClass(): void
     {
-        $rows = self::reporterRowsOf(self::bodyOf($this->dispatchReporters([$reporter], $this->configuration())));
+        $rows = self::reporterRowsOf(self::bodyOf($this->dispatchReporters(
+            [
+                new RecordingReporter(ReportThreshold::Always),
+                new RecordingReporter(ReportThreshold::StateChange, active: false),
+            ],
+            $this->configuration(),
+        )));
 
-        self::assertSame([$expectedRow], $rows);
+        self::assertSame(
+            ['RecordingReporter active 0 always', 'RecordingReporter inactive 0 state-change'],
+            $rows,
+        );
     }
 
     #[Test]

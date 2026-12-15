@@ -19,8 +19,8 @@
     <f:translate key="LLL:EXT:monitoring/Resources/Private/Language/locallang.be.xlf:providers.list.description" />
 </p>
 
-<f:for each="{enabledProviders}" as="provider" key="providerClass" iteration="iterator">
-    <f:render partial="Backend/Provider/Item" arguments="{provider: provider, providerClass: providerClass, iterator: iterator, groupKey: 'enabled', flushProviderCacheUri: flushProviderCacheUri}" />
+<f:for each="{enabledProviders}" as="provider" iteration="iterator">
+    <f:render partial="Backend/Provider/Item" arguments="{provider: provider, providerClass: provider.class, iterator: iterator, groupKey: 'enabled', flushProviderCacheUri: flushProviderCacheUri}" />
 </f:for>
 
 <f:if condition="{disabledProviders}">
@@ -37,8 +37,8 @@
             </div>
             <div class="panel-collapse collapse" id="monitoring-disabled-providers" role="tabpanel" aria-labelledby="monitoring-disabled-providers-heading">
                 <div class="panel-body">
-                    <f:for each="{disabledProviders}" as="provider" key="providerClass" iteration="iterator">
-                        <f:render partial="Backend/Provider/Item" arguments="{provider: provider, providerClass: providerClass, iterator: iterator, groupKey: 'disabled', flushProviderCacheUri: flushProviderCacheUri}" />
+                    <f:for each="{disabledProviders}" as="provider" iteration="iterator">
+                        <f:render partial="Backend/Provider/Item" arguments="{provider: provider, providerClass: provider.class, iterator: iterator, groupKey: 'disabled', flushProviderCacheUri: flushProviderCacheUri}" />
                     </f:for>
                 </div>
             </div>

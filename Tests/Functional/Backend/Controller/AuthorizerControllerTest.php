@@ -230,6 +230,24 @@ final class AuthorizerControllerTest extends BackendModuleTestCase
     }
 
     #[Test]
+    public function twoAuthorizersOfTheSameClassAreBothListed(): void
+    {
+        $configuration = $this->configuration(adminUserEnabled: false);
+
+        $rows = self::authorizerRowsOf(self::bodyOf($this->dispatchAuthorizers(
+            [
+                $this->networkAuthorizer('Grants access from the office network.', active: true),
+                $this->networkAuthorizer('Grants access from the VPN.', active: false),
+            ],
+            $configuration,
+        )));
+
+        self::assertCount(2, $rows);
+        self::assertMatchesRegularExpression('/^Authorizer@anonymous\S* active 7 Grants access from the office network\.$/', $rows[0]);
+        self::assertMatchesRegularExpression('/^Authorizer@anonymous\S* inactive 7 Grants access from the VPN\.$/', $rows[1]);
+    }
+
+    #[Test]
     public function moduleCanBeBookmarkedUnderItsOwnRoute(): void
     {
         self::skipBookmarkTestBelowTypo3V14();
@@ -248,6 +266,36 @@ final class AuthorizerControllerTest extends BackendModuleTestCase
         $this->expectException(MethodNotAllowedException::class);
 
         $this->dispatchAuthorizers([], $this->configuration(), 'POST');
+    }
+
+    private function networkAuthorizer(string $description, bool $active): Authorizer
+    {
+        return new readonly class ($description, $active) implements Authorizer {
+            public function __construct(
+                private string $description,
+                private bool $active,
+            ) {}
+
+            public function isActive(): bool
+            {
+                return $this->active;
+            }
+
+            public function isAuthorized(ServerRequestInterface $request): bool
+            {
+                return false;
+            }
+
+            public function getDescription(): string
+            {
+                return $this->description;
+            }
+
+            public static function getPriority(): int
+            {
+                return 7;
+            }
+        };
     }
 
     private function configuration(

@@ -89,14 +89,20 @@ final readonly class ReporterController extends AbstractSubModuleController
     }
 
     /**
-     * @return array<class-string, array{name: string, isActive: bool, priority: int, threshold: string}>
+     * @return list<array{
+     *     name: string,
+     *     isActive: bool,
+     *     priority: int,
+     *     threshold: string,
+     *     additionalInformation?: array<string, string>,
+     * }>
      */
     private function collectReporterStatuses(): array
     {
         $statuses = [];
 
         foreach ($this->reporters as $reporter) {
-            $statuses[$reporter::class] = [
+            $reporterStatus = [
                 'name' => $reporter->getName(),
                 'isActive' => $reporter->isActive(),
                 'priority' => $reporter::getPriority(),
@@ -104,8 +110,10 @@ final readonly class ReporterController extends AbstractSubModuleController
             ];
 
             if ($reporter instanceof EmailReporter) {
-                $statuses[$reporter::class]['additionalInformation'] = $this->getEmailReporterAdditionalInformation();
+                $reporterStatus['additionalInformation'] = $this->getEmailReporterAdditionalInformation();
             }
+
+            $statuses[] = $reporterStatus;
         }
 
         return $statuses;

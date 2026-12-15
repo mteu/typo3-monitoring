@@ -83,7 +83,8 @@ final readonly class ProviderController extends AbstractSubModuleController
     }
 
     /**
-     * @return array<class-string<\mteu\Monitoring\Provider\MonitoringProvider>, array{
+     * @return list<array{
+     *     class: class-string<MonitoringProvider>,
      *     name: string,
      *     isCached: bool,
      *     isActive: bool,
@@ -102,8 +103,8 @@ final readonly class ProviderController extends AbstractSubModuleController
         $providerTemplateVariables = [];
 
         foreach ($this->monitoringProviders as $monitoringProvider) {
-
-            $providerTemplateVariables[$monitoringProvider::class] = [
+            $providerVariables = [
+                'class' => $monitoringProvider::class,
                 'name' => $monitoringProvider->getName(),
                 'isCached' => $monitoringProvider instanceof CacheableMonitoringProvider,
                 'isEnabled' => $monitoringProvider->isEnabled(),
@@ -111,33 +112,33 @@ final readonly class ProviderController extends AbstractSubModuleController
                 'description' => $monitoringProvider->getDescription(),
             ];
 
-            if (!$providerTemplateVariables[$monitoringProvider::class]['isEnabled'] || !$providerTemplateVariables[$monitoringProvider::class]['isActive']) {
-                continue;
-            }
+            if ($providerVariables['isEnabled'] && $providerVariables['isActive']) {
+                $result = $this->executionHandler->executeProvider($monitoringProvider);
+                $providerVariables['status'] = $result->getStatus()->value;
 
-            $result = $this->executionHandler->executeProvider($monitoringProvider);
-            $providerTemplateVariables[$monitoringProvider::class]['status'] = $result->getStatus()->value;
+                if ($result->hasSubResults()) {
+                    $providerVariables['subResults'] = $result->getSubResults();
+                }
 
-            if ($result->hasSubResults()) {
-                $providerTemplateVariables[$monitoringProvider::class]['subResults'] = $result->getSubResults();
-            }
+                if ($monitoringProvider instanceof CacheableMonitoringProvider) {
+                    $providerVariables['cacheLifetime'] = $monitoringProvider->getCacheLifetime();
+                    $providerVariables['flushToken'] = $formProtection->generateToken(
+                        FlushProviderCacheController::CSRF_TOKEN_FORM_NAME,
+                        FlushProviderCacheController::CSRF_TOKEN_ACTION,
+                        $monitoringProvider::class,
+                    );
+                    $expirationTime = $this->executionHandler->findCacheExpirationTime($monitoringProvider);
 
-            if ($monitoringProvider instanceof CacheableMonitoringProvider) {
-                $providerTemplateVariables[$monitoringProvider::class]['cacheLifetime'] = $monitoringProvider->getCacheLifetime();
-                $providerTemplateVariables[$monitoringProvider::class]['flushToken'] = $formProtection->generateToken(
-                    FlushProviderCacheController::CSRF_TOKEN_FORM_NAME,
-                    FlushProviderCacheController::CSRF_TOKEN_ACTION,
-                    $monitoringProvider::class,
-                );
-                $expirationTime = $this->executionHandler->findCacheExpirationTime($monitoringProvider);
-
-                if ($expirationTime !== null) {
-                    $providerTemplateVariables[$monitoringProvider::class]['cacheExpiresAt'] = $expirationTime;
+                    if ($expirationTime !== null) {
+                        $providerVariables['cacheExpiresAt'] = $expirationTime;
+                    }
                 }
             }
+
+            $providerTemplateVariables[] = $providerVariables;
         }
 
-        uasort($providerTemplateVariables, $this->compareByName(...));
+        usort($providerTemplateVariables, $this->compareByName(...));
 
         return $providerTemplateVariables;
     }

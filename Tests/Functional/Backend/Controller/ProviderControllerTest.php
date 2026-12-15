@@ -76,6 +76,23 @@ final class ProviderControllerTest extends BackendModuleTestCase
         );
     }
 
+    #[Test]
+    public function twoProvidersOfTheSameClassAreListedSeparately(): void
+    {
+        $panels = $this->renderProviderPanels([
+            new ConfigurableProvider('primary-db', healthy: false),
+            new ConfigurableProvider('replica-db'),
+        ]);
+
+        self::assertSame(
+            [
+                ['state' => 'danger', 'text' => 'primary-db unhealthy Configurable provider for reporter dispatcher tests'],
+                ['state' => 'success', 'text' => 'replica-db healthy Configurable provider for reporter dispatcher tests'],
+            ],
+            $panels,
+        );
+    }
+
     /**
      * @return \Generator<string, array{Status, string}>
      */
