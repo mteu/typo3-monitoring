@@ -119,6 +119,17 @@ CI runs the full codebase on every push to `main` and only the changed lines
 on pull requests (`.github/workflows/mutation.yaml`). The run fails below the
 `minMsi` / `minCoveredMsi` thresholds in `infection.json5`.
 
+A surviving mutant is a question: which test would notice this change? Kill it
+with a test that asserts behaviour a user or client sees. If no test could ever
+tell the mutant apart from the original, it is equivalent. Remove the dead code
+where you can. Otherwise add it to the `mutators` ignore list in
+`infection.json5`, scoped to one method or one source line, with a comment on
+why it is equivalent.
+
+Backend module tests render the module as a logged-in system maintainer
+(`Tests/Functional/Backend/Controller/BackendModuleTestCase.php`) and assert on
+what the administrator reads, not on template variables.
+
 #### Complete Quality Check
 ```bash
 # Run all quality checks in sequence

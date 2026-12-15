@@ -26,5 +26,104 @@
     minCoveredMsi: 78,
     mutators: {
         "@default": true,
+        // Each entry below is a mutant that no test can tell apart from the original. Keep the list narrow: ignore
+        // by method or by source line, never a whole class, so new code in the same place is still mutated.
+
+        // Any stable string that differs per provider class and cache key is a valid hashed identifier.
+        Concat: {
+            ignore: [
+                "mteu\\Monitoring\\Handler\\MonitoringExecutionHandler::cacheIdentifierFor",
+                "mteu\\Monitoring\\Provider\\Scheduler\\SchedulerProvider::getDescription",
+            ],
+        },
+        ConcatOperandRemoval: {
+            ignore: [
+                "mteu\\Monitoring\\Handler\\MonitoringExecutionHandler::cacheIdentifierFor",
+                "mteu\\Monitoring\\Provider\\Scheduler\\SchedulerProvider::getDescription",
+            ],
+        },
+        // Status::worst() is variadic, so spreading string keys collects them like list items.
+        UnwrapArrayValues: {
+            ignore: [
+                "mteu\\Monitoring\\Middleware\\MonitoringMiddleware::overallStatus",
+                "mteu\\Monitoring\\Command\\MonitoringCommand::overallStatus",
+            ],
+        },
+        // The dispatcher never hands NotificationDecision::None to a reporter. The arm keeps the match exhaustive.
+        MatchArmRemoval: {
+            ignore: [
+                "mteu\\Monitoring\\Reporter\\EmailReporter::buildSubject",
+                "mteu\\Monitoring\\Reporter\\EmailReporter::buildBody",
+            ],
+        },
+        // Only the order of the severities matters. lastNotifiedAt of a healthy state is never read. A
+        // manually-triggered task has nextexecution 0, a real one is far above 1. The count query always returns an
+        // integer.
+        IncrementInteger: {
+            ignore: [
+                "mteu\\Monitoring\\Result\\Status::severity",
+                "mteu\\Monitoring\\Reporter\\ReportDispatcher::persist",
+                "mteu\\Monitoring\\Provider\\Scheduler\\DoctrineSchedulerTaskRepository::applyOverdueConstraint",
+                "mteu\\Monitoring\\Provider\\Scheduler\\DoctrineSchedulerTaskRepository::countFrom",
+            ],
+        },
+        DecrementInteger: {
+            ignore: [
+                "mteu\\Monitoring\\Result\\Status::severity",
+                "mteu\\Monitoring\\Reporter\\ReportDispatcher::persist",
+                "mteu\\Monitoring\\Provider\\Scheduler\\DoctrineSchedulerTaskRepository::countFrom",
+            ],
+        },
+        CastInt: {
+            ignore: [
+                "mteu\\Monitoring\\Provider\\Scheduler\\DoctrineSchedulerTaskRepository::countFrom",
+            ],
+        },
+        Ternary: {
+            ignoreSourceCodeByRegex: [
+                "\\$lastNotifiedAt = \\$decision === NotificationDecision::Recovered.*",
+            ],
+        },
+        // Two results of equal severity carry the same status.
+        GreaterThan: {
+            ignore: [
+                "mteu\\Monitoring\\Result\\Status::worst",
+            ],
+        },
+        // The backend user aspect already returns booleans.
+        CastBool: {
+            ignore: [
+                "mteu\\Monitoring\\Authorization\\AdminUserAuthorizer::isAuthorized",
+            ],
+        },
+        // Fluid casts the URI objects to strings when rendering.
+        CastString: {
+            ignore: [
+                "mteu\\Monitoring\\Backend\\Controller\\MonitoringController::buildCardsTemplateVariables",
+                "mteu\\Monitoring\\Backend\\Controller\\ProviderController::__invoke",
+            ],
+        },
+        // These early returns give the same value as the code after them.
+        ReturnRemoval: {
+            ignore: [
+                "mteu\\Monitoring\\Cache\\MonitoringCacheManager::getCachedResult",
+                "mteu\\Monitoring\\Cache\\MonitoringCacheManager::getCacheExpirationTime",
+                "mteu\\Monitoring\\Cache\\NotificationStateCacheManager::load",
+                "mteu\\Monitoring\\Result\\MonitoringResult::getStatus",
+                "mteu\\Monitoring\\ViewHelper\\Backend\\ClassNameViewHelper::render",
+            ],
+        },
+        // The scheduler queries name their deleted and disabled constraints explicitly.
+        MethodCallRemoval: {
+            ignoreSourceCodeByRegex: [
+                "\\$queryBuilder->getRestrictions\\(\\)->removeAll\\(\\);",
+            ],
+        },
+        // An entry is expired or not within the same second, depending on when the test runs.
+        LessThan: {
+            ignore: [
+                "mteu\\Monitoring\\Result\\CachedMonitoringResult::isExpired",
+            ],
+        },
     },
 }
