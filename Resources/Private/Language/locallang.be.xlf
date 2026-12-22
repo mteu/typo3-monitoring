@@ -156,6 +156,21 @@
             <trans-unit id="provider.inactive.message">
                 <source>Although enabled, this provider is inactive at the moment. Please review %s to activate.</source>
             </trans-unit>
+            <trans-unit id="provider.log.belowMinimum">
+                <source>%1$d log entries at level "%2$s" or worse within the last %3$d seconds (%4$s). This is below the minimum of %5$d.</source>
+            </trans-unit>
+            <trans-unit id="provider.log.disabled">
+                <source>Both log level thresholds are disabled. No log entries are evaluated.</source>
+            </trans-unit>
+            <trans-unit id="provider.log.invalidSetting">
+                <source>Invalid value "%1$s" for setting "%2$s". The log check is skipped until the setting is fixed.</source>
+            </trans-unit>
+            <trans-unit id="provider.log.none">
+                <source>No log entries at level "%1$s" or worse within the last %2$d seconds.</source>
+            </trans-unit>
+            <trans-unit id="provider.log.reached">
+                <source>%1$d log entries at level "%2$s" or worse within the last %3$d seconds (%4$s).</source>
+            </trans-unit>
             <trans-unit id="provider.scheduler.description">
                 <source>Monitors the TYPO3 scheduler: whether cron still triggers it (heartbeat), whether any enabled task recorded an execution failure, and whether any scheduled task is overdue (manually-triggered tasks are excluded). Inactive when the scheduler extension is not installed.</source>
             </trans-unit>

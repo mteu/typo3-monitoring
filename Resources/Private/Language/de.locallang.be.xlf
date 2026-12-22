@@ -199,6 +199,26 @@
                 <source>Although enabled, this provider is inactive at the moment. Please review %s to activate.</source>
                 <target>Obwohl aktiviert ist dieser Provider derzeit inaktiv. Bitte %s prüfen, um ihn zu aktivieren.</target>
             </trans-unit>
+            <trans-unit id="provider.log.belowMinimum">
+                <source>%1$d log entries at level "%2$s" or worse within the last %3$d seconds (%4$s). This is below the minimum of %5$d.</source>
+                <target>%1$d Log-Einträge mit Level „%2$s“ oder schlimmer in den letzten %3$d Sekunden (%4$s). Das liegt unter dem Minimum von %5$d.</target>
+            </trans-unit>
+            <trans-unit id="provider.log.disabled">
+                <source>Both log level thresholds are disabled. No log entries are evaluated.</source>
+                <target>Beide Log-Level-Schwellen sind deaktiviert. Es werden keine Log-Einträge ausgewertet.</target>
+            </trans-unit>
+            <trans-unit id="provider.log.invalidSetting">
+                <source>Invalid value "%1$s" for setting "%2$s". The log check is skipped until the setting is fixed.</source>
+                <target>Ungültiger Wert „%1$s“ für die Einstellung „%2$s“. Die Log-Prüfung wird übersprungen, bis die Einstellung korrigiert ist.</target>
+            </trans-unit>
+            <trans-unit id="provider.log.none">
+                <source>No log entries at level "%1$s" or worse within the last %2$d seconds.</source>
+                <target>Keine Log-Einträge mit Level „%1$s“ oder schlimmer in den letzten %2$d Sekunden.</target>
+            </trans-unit>
+            <trans-unit id="provider.log.reached">
+                <source>%1$d log entries at level "%2$s" or worse within the last %3$d seconds (%4$s).</source>
+                <target>%1$d Log-Einträge mit Level „%2$s“ oder schlimmer in den letzten %3$d Sekunden (%4$s).</target>
+            </trans-unit>
             <trans-unit id="provider.scheduler.description">
                 <source>Monitors the TYPO3 scheduler: whether cron still triggers it (heartbeat), whether any enabled task recorded an execution failure, and whether any scheduled task is overdue (manually-triggered tasks are excluded). Inactive when the scheduler extension is not installed.</source>
                 <target>Überwacht den TYPO3-Scheduler: ob Cron ihn noch auslöst, ob ein aktivierter Task einen Fehler verzeichnet hat und ob eine geplante Aufgabe überfällig ist (manuell ausgelöste Tasks werden ausgenommen). Inaktiv, wenn die Scheduler-Extension nicht installiert ist.</target>
